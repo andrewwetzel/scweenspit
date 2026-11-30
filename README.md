@@ -881,7 +881,7 @@ Three details that this design lives or dies by:
   when it gains or loses the focus and is put back again, which can show as a brief flash. A browser
   window is not treated this way. Each expansion gets one put-back. Every click in the page is one,
   because the browser raises its window on each press; growth after new input is answered at once while
-  the app is in front, up to 40 times in 10 seconds. An app that goes past that, or grows again
+  the app is in front, up to 40 times in 10 seconds, and a window left large is looked at again on the next input. An app that goes past that, or grows again
   with no new input and no change of foreground window, work area or displays, and no drag just ended, is logged and left fullscreen until
   one of those changes. `ClampWebApps` turns this off, and
   `Win+Alt+F` exempts one window, for video.

@@ -119,6 +119,7 @@ public sealed class WinEventHookService : IDisposable
         verify.Tick += (_, _) => DrainVerify();
         dragTick.Tick += (_, _) => DragUpdate();
         postDrag.Tick += (_, _) => { postDrag.Stop(); ReconcileAfterDrag(); };
+        webAppRetry.Tick += (_, _) => RetryWebApp();
         webAppSettle.Tick += (_, _) => DrainWebApps();
         settle.Tick += (_, _) => DrainPendingShow();
     }
@@ -163,6 +164,7 @@ public sealed class WinEventHookService : IDisposable
         CancelPending();
         pendingWebApps.Clear();
         webAppSettle.Stop();
+        webAppRetry.Stop();
         RestoreTopmost();
         coversTaskbar.Clear();
 
@@ -195,6 +197,7 @@ public sealed class WinEventHookService : IDisposable
         postDrag.Dispose();
         settle.Dispose();
         webAppSettle.Dispose();
+        webAppRetry.Dispose();
     }
 
     // ---- the callback ------------------------------------------------------
@@ -333,6 +336,8 @@ public sealed class WinEventHookService : IDisposable
 
     private readonly SettleQueue<IntPtr> pendingWebApps = new(quietMs: 80, limitMs: 400);
     private readonly System.Windows.Forms.Timer webAppSettle = new() { Interval = 20 };
+    // Runs only while a window has been refused and input could still bring it back.
+    private readonly System.Windows.Forms.Timer webAppRetry = new() { Interval = 200 };
     private IntPtr hookForeground;
 
     /// <summary>
@@ -374,6 +379,14 @@ public sealed class WinEventHookService : IDisposable
         webAppSettle.Start();
     }
 
+    private void RetryWebApp()
+    {
+        if (!webApps.AnyWaitingForInput) { webAppRetry.Stop(); return; }
+
+        var front = GetForegroundWindow();
+        if (webApps.WorthAnotherLook(front, LastInputTick())) QueueWebApp(front);
+    }
+
     private void DrainWebApps()
     {
         foreach (var hWnd in pendingWebApps.Take(Environment.TickCount64))
@@ -398,7 +411,7 @@ public sealed class WinEventHookService : IDisposable
         long now = Environment.TickCount64;
         bool foreground = GetForegroundWindow() == hWnd;
         switch (webApps.Grew(hWnd, ZoneManager.IsInPlace(hWnd, win, zone.Rect),
-                             foreground, settled, input, now))
+                             win.Equals(geo.Bounds), foreground, settled, input, now))
         {
             // A browser moves its window several times over for one activation. Deciding once that
             // has finished takes them as the single expansion they are.
@@ -423,7 +436,9 @@ public sealed class WinEventHookService : IDisposable
 
             case PutBack.Refuse:
                 LetGo(hWnd);
-                if (webApps.Refused(hWnd))
+                bool first = webApps.Refused(hWnd);
+                if (webApps.AnyWaitingForInput) webAppRetry.Start();
+                if (first)
                     Log.Write(webApps.OverLimit(hWnd)
                         ? $"0x{hWnd:X} ({owner}) grew too often after input; leaving it fullscreen"
                         : $"0x{hWnd:X} ({owner}) grew again with nothing to cause it " +

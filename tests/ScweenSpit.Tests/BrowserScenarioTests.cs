@@ -19,7 +19,7 @@ public class BrowserScenarioTests
     // The window, as Windows and the browser see it.
     private bool fullscreen, big, pageBig, background, foreground = true;
     private int display = 1, zoneDisplay;
-    private int moves, quickMoves;
+    private int moves, quickMoves, quickMovesInBackground;
 
     // The switches.
     private bool autoClamp = true, clampWebApps = true, exempt;
@@ -73,10 +73,10 @@ public class BrowserScenarioTests
         if (!fullscreen || !big) return;
         if (!FullscreenHold.Holds(autoClamp, clampWebApps, exempt, gate.IsReleased(App))) return;
 
-        switch (gate.Grew(App, false, foreground, settled, input, now))
+        switch (gate.Grew(App, false, exact: !background, foreground, settled, input, now))
         {
             case PutBack.Wait: queue.Add(App, now); break;
-            case PutBack.Quick: queue.Remove(App); quickMoves++; Move(clear: false); break;
+            case PutBack.Quick: queue.Remove(App); quickMoves++; if (background) quickMovesInBackground++; Move(clear: false); break;
             case PutBack.Move: Move(clear: true); break;
             case PutBack.Refuse: gate.Refused(App); break;
         }
@@ -97,6 +97,7 @@ public class BrowserScenarioTests
         for (long end = now + ms; now < end;)
         {
             now += 20;
+            if (now % 200 == 0 && foreground && gate.WorthAnotherLook(App, input)) queue.Add(App, now);
             foreach (var _ in queue.Take(now)) Look(settled: true);
         }
     }
@@ -263,6 +264,70 @@ public class BrowserScenarioTests
         Press();
         Settle();
         Assert.Equal(1, moves);
+    }
+
+    // ---- a busy browser, and the order things really arrive in -------------
+
+    /// <summary>Within one browser the window is resized before Windows calls anything else foreground.</summary>
+    [Fact]
+    public void Sent_to_the_background_while_still_reported_in_front()
+    {
+        EnterFullscreen();
+        Press();
+        Pass(2_000);
+        input++;
+        background = big = true;
+        Look(settled: false);
+        foreground = false;
+        Foreground();
+        Settle();
+        AssertHeldInBackground();
+    }
+
+    private void AssertHeldInBackground()
+    {
+        Assert.Equal(0, quickMovesInBackground);
+        AssertHeld();
+    }
+
+    /// <summary>Two presses queue up in a stalled browser; the first put-back uses up both stamps.</summary>
+    [Fact]
+    public void A_double_click_into_a_stalled_browser_comes_back_on_the_next_input()
+    {
+        EnterFullscreen();
+        input += 4;
+        Grow();
+        Grow();
+        Settle();
+        Assert.True(big);
+        input++;        // the mouse moves, or the next click
+        Settle();
+        AssertHeld();
+    }
+
+    [Fact]
+    public void A_press_handled_after_the_put_back_comes_back_on_the_next_input()
+    {
+        EnterFullscreen();
+        SwitchAway(sameDisplay: true);
+        SwitchBack(press: false);
+        Grow();
+        Settle();
+        Assert.True(big);
+        input++;
+        Settle();
+        AssertHeld();
+    }
+
+    [Fact]
+    public void Looking_again_stops_when_there_is_nothing_to_gain()
+    {
+        EnterFullscreen();
+        Assert.False(gate.AnyWaitingForInput);
+        for (int i = 0; i < 3_000; i++) { input++; if (!big) Grow(); Pass(20); }
+        Settle();
+        Assert.True(gate.OverLimit(App));
+        Assert.False(gate.AnyWaitingForInput);
     }
 
     // ---- limits ------------------------------------------------------------

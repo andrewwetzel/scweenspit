@@ -461,7 +461,8 @@ public sealed class ZoneManager(SplitConfig config)
         // window would move and the page inside keep its old size. Nothing outside can see that
         // state, so it is always cleared first: an ordinary move does that, and comes out as the
         // whole display. The quiet one below then sticks, unless the browser was too busy to take it.
-        // A quick move is of a window that has been in front for a while, which is never in that state.
+        // A quick move is of a window that is in front and the display to the pixel, which is never so
+        // in that state: the browser makes its background window a pixel short.
         if (quiet != 0 && !quick && TryGetMonitor(hWnd, out var geo) && IsBorderlessFullscreen(hWnd, win, geo.Bounds))
             SetWindowPos(hWnd, HWND_TOP, target.Left, target.Top, target.Width, target.Height,
                 SWP_NOACTIVATE | SWP_NOZORDER);

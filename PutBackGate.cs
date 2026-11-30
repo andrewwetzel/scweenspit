@@ -74,9 +74,10 @@ public sealed class PutBackGate<TKey> where TKey : notnull
 
     /// <summary>
     /// The whole decision about a window that covers its display. <paramref name="input"/> is the
-    /// stamp of the latest user input, <paramref name="settled"/> whether the burst of events is over.
+    /// stamp of the latest user input, <paramref name="exact"/> whether the window is the display to the
+    /// pixel: a press makes it so, while one being sent to the background is a pixel short, <paramref name="settled"/> whether the burst of events is over.
     /// </summary>
-    public PutBack Grew(TKey window, bool inPlace, bool foreground, bool settled, uint input, long now)
+    public PutBack Grew(TKey window, bool inPlace, bool exact, bool foreground, bool settled, uint input, long now)
     {
         var plain = Decide(window, inPlace);
         if (plain == PutBack.Move) return settled ? PutBack.Move : PutBack.Wait;
@@ -88,7 +89,7 @@ public sealed class PutBackGate<TKey> where TKey : notnull
         
         // Last put back while behind another window: it is on its way to the front, and the browser
         // may not have finished, whether or not we have been told of the change yet.
-        return ours && stayedInFront.Contains(window) && now - causeTime >= AfterCauseMs
+        return ours && exact && stayedInFront.Contains(window) && now - causeTime >= AfterCauseMs
             ? PutBack.Quick : PutBack.Wait;
     }
 
@@ -106,6 +107,17 @@ public sealed class PutBackGate<TKey> where TKey : notnull
         overAt[window] = cause;
         return false;
     }
+
+    /// <summary>Refused windows that input could still bring back, so worth watching for it.</summary>
+    public bool AnyWaitingForInput => refusedAt.Keys.Any(w => !OverLimit(w));
+
+    /// <summary>
+    /// Whether there has been input since a window was refused. One put-back can use up the stamp of
+    /// a press a busy browser has yet to act on, and a window left large raises no more events.
+    /// </summary>
+    public bool WorthAnotherLook(TKey window, uint input) =>
+        refusedAt.ContainsKey(window) && !OverLimit(window)
+        && (!inputAt.TryGetValue(window, out var seen) || seen != input);
 
     /// <summary>A put-back <see cref="Grew"/> asked for has been made.</summary>
     public void Answered(TKey window, bool foreground, uint input, long now)
@@ -148,8 +160,8 @@ public sealed class PutBackGate<TKey> where TKey : notnull
         inputAt.Remove(window);
         stayedInFront.Remove(window);
         overAt.Remove(window);
-        // The answers already given are kept: an app leaving and re-entering fullscreen on its own
-        // must not start a fresh allowance each time. Forget drops them with the window.
+        // Entering fullscreen again is a fresh expansion and always gets its own put-back. The answers
+        // to input already given still count towards the limit.
     }
 
     public void Forget(TKey window) { LeftFullscreen(window); answered.Remove(window); }
