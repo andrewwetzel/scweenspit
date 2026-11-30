@@ -87,7 +87,6 @@ Three ways, in rough order of how often you'll reach for them:
 | `Win+Alt+Left` / `Win+Alt+Right` | cycle the focused window through its monitor's zones |
 | `Win+Alt+Z` | show/hide the zone overlay |
 | `Win+Alt+S` | let the focused window span displays, or stop it |
-| `Win+Alt+F` | let the focused window fill its whole display when fullscreen, or stop it |
 
 ### The menu on the bar
 
@@ -780,7 +779,6 @@ window will fight, and the loser retries.
 ```json
 {
   "AutoClamp": true,
-  "ClampWebApps": true,
   "DebounceMs": 400,
   "Padding": 0,
   "SuppressWindowsSnap": false,
@@ -875,16 +873,6 @@ Three details that this design lives or dies by:
   Events trying to cover the monitor are never blinded by debounce, and a scheduled verify
   re-checks windows until they settle in their zone, capped by a per-window rate limiter to
   prevent ping-pong loops with stubborn applications.
-- **Fullscreen web apps are moved without being asked.** While fullscreen, Chromium rewrites every
-  position it is offered back to the whole display, so an installed web app (Chrome or Edge, told
-  from a browser window by its application id) is placed with `SWP_NOSENDCHANGING`. It grows back
-  when it gains or loses the focus and is put back again, which can show as a brief flash. A browser
-  window is not treated this way. Each expansion gets one put-back. Every click in the page is one,
-  because the browser raises its window on each press; growth after new input is answered at once while
-  the app is in front, up to 40 times in 10 seconds, and a window left large is looked at again on the next input. An app that goes past that, or grows again
-  with no new input and no change of foreground window, work area or displays, and no drag just ended, is logged and left fullscreen until
-  one of those changes. `ClampWebApps` turns this off, and
-  `Win+Alt+F` exempts one window, for video.
 - **Per-monitor geometry.** Zones come from `GetMonitorInfo().rcWork`, not
   `SystemInformation.WorkingArea` — the latter is primary-monitor-only and DPI-scaled,
   which breaks mixed-DPI multi-monitor setups. The process is PerMonitorV2 aware, so all

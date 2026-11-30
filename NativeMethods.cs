@@ -44,8 +44,6 @@ public static class Native
     public const uint SWP_NOZORDER     = 0x0004;
     public const uint SWP_NOSIZE       = 0x0001;
     public const uint SWP_NOMOVE       = 0x0002;
-    public const int WM_SETTINGCHANGE = 0x001A, WM_DISPLAYCHANGE = 0x007E, SPI_SETWORKAREA = 0x002F;
-    public const uint SWP_NOSENDCHANGING = 0x0400;
 
     // ---- hit testing (telling a resize from a move) ------------------------
     public const uint WM_NCHITTEST = 0x0084;
@@ -83,7 +81,6 @@ public static class Native
     public const uint VK_HOME  = 0x24;
     public const uint VK_END   = 0x23;
     public const uint VK_S     = 0x53;
-    public const uint VK_F     = 0x46;
     public const uint WM_APP = 0x8000;
     public const uint WM_GETICON = 0x007F;
     public const int  ICON_SMALL2 = 2, ICON_SMALL = 0, ICON_BIG = 1;
@@ -439,18 +436,6 @@ public static class Native
     [DllImport("user32.dll")]
     public static extern IntPtr MonitorFromPoint(POINT pt, uint dwFlags);
     [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vKey);
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct LASTINPUTINFO { public uint cbSize, dwTime; }
-
-    [DllImport("user32.dll")] private static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
-
-    /// <summary>When the user last touched the mouse, keyboard or screen. Only good for telling one time from another.</summary>
-    public static uint LastInputTick()
-    {
-        var info = new LASTINPUTINFO { cbSize = 8 };
-        return GetLastInputInfo(ref info) ? info.dwTime : 0;
-    }
 
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
     private static extern IntPtr SetWindowLongPtr64(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
