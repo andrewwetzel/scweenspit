@@ -879,9 +879,9 @@ Three details that this design lives or dies by:
   position it is offered back to the whole display, so an installed web app (Chrome or Edge, told
   from a browser window by its application id) is placed with `SWP_NOSENDCHANGING`. It grows back
   when Windows next activates it and is put back again, which can show as a brief flash. A browser
-  window is not treated this way. Each expansion gets one put-back; an app that grows back
-  with no change of foreground window
-  is logged and left fullscreen until it next leaves it. `ClampWebApps` turns this off, and
+  window is not treated this way. Each expansion gets one put-back; an app that grows again
+  with no change of foreground window, work area or displays is logged and left fullscreen until
+  one of those changes. `ClampWebApps` turns this off, and
   `Win+Alt+F` exempts one window, for video.
 - **Per-monitor geometry.** Zones come from `GetMonitorInfo().rcWork`, not
   `SystemInformation.WorkingArea` — the latter is primary-monitor-only and DPI-scaled,

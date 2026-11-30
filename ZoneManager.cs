@@ -552,6 +552,10 @@ public sealed class ZoneManager(SplitConfig config)
         Log.Write($"  topmost={topmost} for 0x{hWnd:X}");
     }
 
+    /// <summary>The test <see cref="ClampToZone"/> itself uses for having nothing to do.</summary>
+    public static bool IsInPlace(IntPtr hWnd, RECT win, RECT zone) =>
+        !IsMaximized(hWnd) && Near(win, AllowForInvisibleBorder(hWnd, zone));
+
     private static bool Near(RECT a, RECT b) =>
         Math.Abs(a.Left - b.Left)   <= Tolerance && Math.Abs(a.Top - b.Top)       <= Tolerance &&
         Math.Abs(a.Right - b.Right) <= Tolerance && Math.Abs(a.Bottom - b.Bottom) <= Tolerance;

@@ -94,7 +94,7 @@ public sealed class TrayApplicationContext : ApplicationContext
             RefitBars();
         };
 
-        hotkeys = new HotkeyWindow(OnHotkey, StandDown, QuitForUninstall);
+        hotkeys = new HotkeyWindow(OnHotkey, StandDown, QuitForUninstall, () => hook?.NoteCause());
         hotkeys.CreateControl();
 
         tray = new NotifyIcon
@@ -1136,7 +1136,7 @@ public sealed class TrayApplicationContext : ApplicationContext
     }
 
     /// <summary>Hidden window: RegisterHotKey needs an HWND and a WndProc to deliver WM_HOTKEY to.</summary>
-    private sealed class HotkeyWindow(Action<int> onHotkey, Action onStandDown, Action onQuit) : NativeWindow
+    private sealed class HotkeyWindow(Action<int> onHotkey, Action onStandDown, Action onQuit, Action onWorkArea) : NativeWindow
     {
         // Unparented on purpose. A message-only window would be tidier and would never receive the
         // broadcast below, which is the entire reason this one exists.
@@ -1144,6 +1144,9 @@ public sealed class TrayApplicationContext : ApplicationContext
 
         protected override void WndProc(ref Message m)
         {
+            if (m.Msg == WM_DISPLAYCHANGE || (m.Msg == WM_SETTINGCHANGE && (int)m.WParam == SPI_SETWORKAREA))
+                onWorkArea();
+
             if (m.Msg == WM_HOTKEY) onHotkey((int)m.WParam);
             else if (m.Msg != 0 && m.Msg == SystemRestore.StandDownMessage) onStandDown();
             else if (m.Msg != 0 && m.Msg == SystemRestore.QuitMessage) onQuit();
