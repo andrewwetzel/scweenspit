@@ -44,6 +44,7 @@ public static class Native
     public const uint SWP_NOZORDER     = 0x0004;
     public const uint SWP_NOSIZE       = 0x0001;
     public const uint SWP_NOMOVE       = 0x0002;
+    public const uint SWP_NOSENDCHANGING = 0x0400;
 
     // ---- hit testing (telling a resize from a move) ------------------------
     public const uint WM_NCHITTEST = 0x0084;
@@ -81,6 +82,7 @@ public static class Native
     public const uint VK_HOME  = 0x24;
     public const uint VK_END   = 0x23;
     public const uint VK_S     = 0x53;
+    public const uint VK_F     = 0x46;
     public const uint WM_APP = 0x8000;
     public const uint WM_GETICON = 0x007F;
     public const int  ICON_SMALL2 = 2, ICON_SMALL = 0, ICON_BIG = 1;

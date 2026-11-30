@@ -89,6 +89,9 @@ public sealed class WinEventHookService : IDisposable
     // Windows the user personally dragged across a display boundary. Their choice stands.
     private readonly ConcurrentDictionary<IntPtr, byte> allowedToSpan = new();
 
+    // Windows the user asked to fill their whole display. Fullscreen video, usually.
+    private readonly ConcurrentDictionary<IntPtr, byte> allowedToFill = new();
+
     // Newly shown windows, checked after a short settle: an app that is still laying itself out
     // must not be fought over its own opening position.
     private readonly ConcurrentDictionary<IntPtr, long> pendingShow = new();
@@ -160,6 +163,7 @@ public sealed class WinEventHookService : IDisposable
         lastNormal.Clear();
         owners.Clear();
         allowedToSpan.Clear();
+        allowedToFill.Clear();
         pendingShow.Clear();
         pendingVerify.Clear();
         clampRate.Clear();
@@ -243,6 +247,7 @@ public sealed class WinEventHookService : IDisposable
 
         // Hooks may be up purely to serve drag-to-zone.
         if (!zones.Config.AutoClamp) return;
+        if (allowedToFill.ContainsKey(hWnd)) return;
 
         // Both of these are terminal states: the window stays fullscreen, so an unthrottled line
         // here repeats for the life of the window.
@@ -314,6 +319,35 @@ public sealed class WinEventHookService : IDisposable
     {
         if (allowedToSpan.TryRemove(hWnd, out _)) return false;
         allowedToSpan[hWnd] = 0;
+        return true;
+    }
+
+    /// <summary>
+    /// Lets a window fill its whole display when it goes fullscreen, for the rest of its life, or
+    /// takes that back. Takes effect at once on a window that is fullscreen already.
+    /// </summary>
+    public bool ToggleFillAllowed(IntPtr hWnd)
+    {
+        if (allowedToFill.TryRemove(hWnd, out _))
+        {
+            Reconcile(hWnd);
+            return false;
+        }
+
+        allowedToFill[hWnd] = 0;
+        pendingVerify.TryRemove(hWnd, out _);
+        coversTaskbar.TryRemove(hWnd, out _);
+        ApplyTopmost(hWnd, false);
+
+        // Only a window already fullscreen has anywhere to grow to; a titled one keeps its place
+        // until it next goes fullscreen.
+        if (FullscreenHold.IsChromeless(GetWindowLongPtr(hWnd, GWL_STYLE))
+            && ZoneManager.TryGetMonitor(hWnd, out var geo))
+        {
+            Touch(hWnd);
+            SetWindowPos(hWnd, HWND_TOP, geo.Bounds.Left, geo.Bounds.Top, geo.Bounds.Width, geo.Bounds.Height,
+                SWP_NOACTIVATE | SWP_NOZORDER | SWP_FRAMECHANGED);
+        }
         return true;
     }
 
@@ -481,6 +515,7 @@ public sealed class WinEventHookService : IDisposable
             var hWnd = window.Handle;
             if (!IsClampTarget(hWnd)) continue;
             if (zones.Config.IsExcluded(OwnerProcess(hWnd), ClassNameOf(hWnd))) continue;
+            if (allowedToFill.ContainsKey(hWnd)) continue;
             if (!GetWindowRect(hWnd, out var rect)) continue;
 
             var painted = ZoneManager.TryGetPaintedRect(hWnd, out var p) ? p : rect;
@@ -529,6 +564,7 @@ public sealed class WinEventHookService : IDisposable
             if (!lastNormal.TryGetValue(hWnd, out var prev)) continue;
             if (!IsClampTarget(hWnd)) continue;
             if (zones.Config.IsExcluded(OwnerProcess(hWnd), ClassNameOf(hWnd))) continue;
+            if (allowedToFill.ContainsKey(hWnd)) continue;
             if (!GetWindowRect(hWnd, out var rect)) continue;
 
             var painted = ZoneManager.TryGetPaintedRect(hWnd, out var p) ? p : rect;
@@ -565,6 +601,7 @@ public sealed class WinEventHookService : IDisposable
             var hWnd = window.Handle;
             if (!IsClampTarget(hWnd)) continue;
             if (zones.Config.IsExcluded(OwnerProcess(hWnd), ClassNameOf(hWnd))) continue;
+            if (allowedToFill.ContainsKey(hWnd)) continue;
             if (!GetWindowRect(hWnd, out var rect)) continue;
             var painted = ZoneManager.TryGetPaintedRect(hWnd, out var p) ? p : rect;
             if (within is { } area && ZoneManager.OverlapArea(painted, area) <= 0) continue;
@@ -857,7 +894,7 @@ public sealed class WinEventHookService : IDisposable
         catch { return "?"; }
     }
 
-    private static string OwnerProcess(IntPtr hWnd) => owners.GetOrAdd(hWnd, OwnerProcessOf);
+    public static string OwnerProcess(IntPtr hWnd) => owners.GetOrAdd(hWnd, OwnerProcessOf);
 
     /// <summary>
     /// Drops any scheduled follow-up work.
@@ -980,6 +1017,8 @@ public sealed class WinEventHookService : IDisposable
                 if (!IsWindow(key)) owners.TryRemove(key, out _);
             foreach (var key in allowedToSpan.Keys)
                 if (!IsWindow(key)) allowedToSpan.TryRemove(key, out _);
+            foreach (var key in allowedToFill.Keys)
+                if (!IsWindow(key)) allowedToFill.TryRemove(key, out _);
             foreach (var key in madeTopmost.Keys)
                 if (!IsWindow(key)) madeTopmost.TryRemove(key, out _);
 
@@ -1060,7 +1099,8 @@ public sealed class WinEventHookService : IDisposable
     public static bool PlaceBelowOverlay(IntPtr hWnd, IntPtr overlay) =>
         hWnd != IntPtr.Zero && overlay != IntPtr.Zero && hWnd != overlay &&
         IsWindow(hWnd) && IsWindow(overlay) && IsAbove(hWnd, overlay) &&
-        SetWindowPos(hWnd, overlay, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        SetWindowPos(hWnd, overlay, 0, 0, 0, 0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | ZoneManager.QuietFlag(hWnd));
 
     // ---- filtering ---------------------------------------------------------
 
