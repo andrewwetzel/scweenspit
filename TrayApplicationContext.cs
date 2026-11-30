@@ -9,7 +9,7 @@ namespace ScweenSpit;
 public sealed class TrayApplicationContext : ApplicationContext
 {
     private const int HotkeyPrev = 1, HotkeyNext = 2, HotkeyZones = 3, HotkeySpan = 4,
-                      HotkeySettings = 5, HotkeyHandBack = 6;
+                      HotkeySettings = 5, HotkeyHandBack = 6, HotkeyFill = 7;
 
     private readonly NotifyIcon tray;
     private readonly HotkeyWindow hotkeys;
@@ -313,6 +313,7 @@ public sealed class TrayApplicationContext : ApplicationContext
             });
 
         Add("Clamp maximised windows to zones", config.AutoClamp, v => config.AutoClamp = v);
+        Add("Keep fullscreen web apps in their zone", config.ClampWebApps, v => config.ClampWebApps = v);
         Add("Drag windows into zones", config.DragToZone, v => config.DragToZone = v);
         Add("Keep windows on one display", config.KeepOnOneDisplay, v => config.KeepOnOneDisplay = v);
         menu.DropDownItems.Add(new ToolStripSeparator());
@@ -1012,7 +1013,8 @@ public sealed class TrayApplicationContext : ApplicationContext
         bool ok = RegisterHotKey(hotkeys.Handle, HotkeyPrev,  mods, VK_LEFT)
                 & RegisterHotKey(hotkeys.Handle, HotkeyNext,  mods, VK_RIGHT)
                 & RegisterHotKey(hotkeys.Handle, HotkeyZones, mods, VK_Z)
-                & RegisterHotKey(hotkeys.Handle, HotkeySpan,  mods, VK_S);
+                & RegisterHotKey(hotkeys.Handle, HotkeySpan,  mods, VK_S)
+                & RegisterHotKey(hotkeys.Handle, HotkeyFill,  mods, VK_F);
 
         // The two that have to work when nothing else does. Hiding the shell's taskbar takes the
         // notification area with it, and a bar of ours needs a display it is configured for — so
@@ -1039,6 +1041,17 @@ public sealed class TrayApplicationContext : ApplicationContext
         if (id == HotkeySettings) { OpenSettings(); return; }
         if (id == HotkeyHandBack) { if (config.HandedBack is null) HandBackToWindows(); else TakeOverAgain(); return; }
         if (id == HotkeyZones) { overlay.Toggle(zones); return; }
+
+        if (id == HotkeyFill)
+        {
+            var target = GetForegroundWindow();
+            if (target == IntPtr.Zero || !WinEventHookService.IsClampTarget(target)) return;
+
+            Notify(hook.ToggleFillAllowed(target)
+                ? "This window may fill the whole display when fullscreen."
+                : "This window will stay in its zone when fullscreen.");
+            return;
+        }
 
         if (id == HotkeySpan)
         {
@@ -1087,6 +1100,7 @@ public sealed class TrayApplicationContext : ApplicationContext
             UnregisterHotKey(hotkeys.Handle, HotkeyNext);
             UnregisterHotKey(hotkeys.Handle, HotkeyZones);
             UnregisterHotKey(hotkeys.Handle, HotkeySpan);
+            UnregisterHotKey(hotkeys.Handle, HotkeyFill);
             UnregisterHotKey(hotkeys.Handle, HotkeySettings);
             UnregisterHotKey(hotkeys.Handle, HotkeyHandBack);
 

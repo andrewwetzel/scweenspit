@@ -536,6 +536,9 @@ public sealed class SplitConfig
     /// <summary>Master switch for the automatic maximize / borderless-fullscreen clamp.</summary>
     public bool AutoClamp { get; set; } = true;
 
+    /// <summary>Whether the clamp covers installed web apps going fullscreen. Off leaves them the whole display.</summary>
+    public bool ClampWebApps { get; set; } = true;
+
     /// <summary>How long (ms) to ignore further events for a window we just moved.</summary>
     public int DebounceMs { get; set; } = 400;
 
@@ -1015,6 +1018,7 @@ public sealed class SplitConfig
         HandedBackFrom = o.HandedBackFrom;
         HandBackOnUnknownDisplays = o.HandBackOnUnknownDisplays;
         AutoClamp = o.AutoClamp;
+        ClampWebApps = o.ClampWebApps;
         DebounceMs = o.DebounceMs;
         Padding = o.Padding;
         SuppressWindowsSnap = o.SuppressWindowsSnap;
