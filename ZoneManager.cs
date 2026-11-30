@@ -408,7 +408,7 @@ public sealed class ZoneManager(SplitConfig config)
         // A window is titled if it has WS_CAPTION (WS_BORDER | WS_DLGFRAME).
         // Chromeless windows, borderless fullscreen games, and PWAs lack WS_CAPTION
         // even if they retain WS_THICKFRAME for DWM resize borders or shadows.
-        if (!FullscreenHold.IsChromeless(style)) return false;
+        if ((style & WS_CAPTION) == WS_CAPTION) return false;
 
         return win.Left   <= monitorBounds.Left   + CoverSlack
             && win.Top    <= monitorBounds.Top    + CoverSlack
@@ -423,26 +423,11 @@ public sealed class ZoneManager(SplitConfig config)
     // ---- the clamp ---------------------------------------------------------
 
     /// <summary>
-    /// A fullscreen installed web app, which has to be moved without being asked.
-    ///
-    /// While fullscreen, Chromium answers WM_WINDOWPOSCHANGING by rewriting the requested rectangle
-    /// to the whole display, for a resize and for a bare z-order change alike. SWP_NOSENDCHANGING
-    /// is the only move it does not get to overrule. Ordinary browser windows are left out, so
-    /// video played fullscreen from a tab is treated as it always was.
-    /// </summary>
-    public static bool IsFullscreenWebApp(IntPtr hWnd) =>
-        FullscreenHold.IsChromeless(GetWindowLongPtr(hWnd, GWL_STYLE))
-        && FullscreenHold.IsBrowser(WinEventHookService.OwnerProcess(hWnd))
-        && FullscreenHold.IsInstalledWebApp(WinEventHookService.OwnerProcess(hWnd), WindowList.AppIdOf(hWnd));
-
-    public static uint QuietFlag(IntPtr hWnd) => IsFullscreenWebApp(hWnd) ? SWP_NOSENDCHANGING : 0;
-
-    /// <summary>
     /// Moves the window into <paramref name="zone"/>. Returns false when it was already there,
     /// which keeps us from emitting a pointless LOCATIONCHANGE storm.
     /// Callers must stamp the reentrancy guard *before* calling this.
     /// </summary>
-    public static bool ClampToZone(IntPtr hWnd, RECT zone, bool quick = false)
+    public static bool ClampToZone(IntPtr hWnd, RECT zone)
     {
         if (!GetWindowRect(hWnd, out var win)) return false;
 
@@ -455,23 +440,11 @@ public sealed class ZoneManager(SplitConfig config)
         // Measured after any restore: a maximized window reports a different frame to a normal one.
         var target = AllowForInvisibleBorder(hWnd, zone);
 
-        uint quiet = QuietFlag(hWnd);
-
-        // A browser that has put its fullscreen window in the background ignores a quiet resize: the
-        // window would move and the page inside keep its old size. Nothing outside can see that
-        // state, so it is always cleared first: an ordinary move does that, and comes out as the
-        // whole display. The quiet one below then sticks, unless the browser was too busy to take it.
-        // A quick move is of a window that is in front and the display to the pixel, which is never so
-        // in that state: the browser makes its background window a pixel short.
-        if (quiet != 0 && !quick && TryGetMonitor(hWnd, out var geo) && IsBorderlessFullscreen(hWnd, win, geo.Bounds))
-            SetWindowPos(hWnd, HWND_TOP, target.Left, target.Top, target.Width, target.Height,
-                SWP_NOACTIVATE | SWP_NOZORDER);
-
         // The BOOL matters: UIPI refuses cross-integrity moves (an elevated window from an
         // unelevated us) and returns FALSE. Treating that as success would report a healthy
         // clamp in the log while nothing on screen moved.
         if (!SetWindowPos(hWnd, HWND_TOP, target.Left, target.Top, target.Width, target.Height,
-                SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW | SWP_NOZORDER | quiet))
+                SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW | SWP_NOZORDER))
         {
             int err = System.Runtime.InteropServices.Marshal.GetLastWin32Error();
             Log.Write($"  SetWindowPos FAILED for 0x{hWnd:X} err={err}" +
@@ -550,13 +523,9 @@ public sealed class ZoneManager(SplitConfig config)
     public static void SetTopmost(IntPtr hWnd, bool topmost)
     {
         SetWindowPos(hWnd, topmost ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | QuietFlag(hWnd));
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         Log.Write($"  topmost={topmost} for 0x{hWnd:X}");
     }
-
-    /// <summary>The test <see cref="ClampToZone"/> itself uses for having nothing to do.</summary>
-    public static bool IsInPlace(IntPtr hWnd, RECT win, RECT zone) =>
-        !IsMaximized(hWnd) && Near(win, AllowForInvisibleBorder(hWnd, zone));
 
     private static bool Near(RECT a, RECT b) =>
         Math.Abs(a.Left - b.Left)   <= Tolerance && Math.Abs(a.Top - b.Top)       <= Tolerance &&
