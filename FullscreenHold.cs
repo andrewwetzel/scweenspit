@@ -28,4 +28,8 @@ public static class FullscreenHold
     /// <summary>No title bar. WS_CAPTION is two bits, and both are needed to have one.</summary>
     public static bool IsChromeless(long style) => (style & WS_CAPTION) != WS_CAPTION;
 
+    /// <summary>Whether a fullscreen web app is ours to hold: both switches on, and not let go by hand.</summary>
+    public static bool Holds(bool autoClamp, bool clampWebApps, bool exempt, bool released) =>
+        autoClamp && clampWebApps && !exempt && !released;
+
 }

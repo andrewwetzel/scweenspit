@@ -442,7 +442,7 @@ public sealed class ZoneManager(SplitConfig config)
     /// which keeps us from emitting a pointless LOCATIONCHANGE storm.
     /// Callers must stamp the reentrancy guard *before* calling this.
     /// </summary>
-    public static bool ClampToZone(IntPtr hWnd, RECT zone)
+    public static bool ClampToZone(IntPtr hWnd, RECT zone, bool quick = false)
     {
         if (!GetWindowRect(hWnd, out var win)) return false;
 
@@ -461,7 +461,9 @@ public sealed class ZoneManager(SplitConfig config)
         // window would move and the page inside keep its old size. Nothing outside can see that
         // state, so it is always cleared first: an ordinary move does that, and comes out as the
         // whole display. The quiet one below then sticks, unless the browser was too busy to take it.
-        if (quiet != 0 && TryGetMonitor(hWnd, out var geo) && IsBorderlessFullscreen(hWnd, win, geo.Bounds))
+        // A quick move is of a window that is in front and the display to the pixel, which is never so
+        // in that state: the browser makes its background window a pixel short.
+        if (quiet != 0 && !quick && TryGetMonitor(hWnd, out var geo) && IsBorderlessFullscreen(hWnd, win, geo.Bounds))
             SetWindowPos(hWnd, HWND_TOP, target.Left, target.Top, target.Width, target.Height,
                 SWP_NOACTIVATE | SWP_NOZORDER);
 
