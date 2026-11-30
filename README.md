@@ -878,9 +878,10 @@ Three details that this design lives or dies by:
 - **Fullscreen web apps are moved without being asked.** While fullscreen, Chromium rewrites every
   position it is offered back to the whole display, so an installed web app (Chrome or Edge, told
   from a browser window by its application id) is placed with `SWP_NOSENDCHANGING`. It grows back
-  when Windows next activates it and is put back again, which can show as a brief flash. A browser
-  window is not treated this way. Each expansion gets one put-back; an app that grows straight back
-  is logged and left fullscreen until it next leaves it. `ClampWebApps` turns this off, and
+  when it gains or loses the focus and is put back again, which can show as a brief flash. A browser
+  window is not treated this way. Each expansion gets one put-back; an app that grows again
+  with no change of foreground window, work area or displays, and no drag just ended, is logged and left fullscreen until
+  one of those changes. `ClampWebApps` turns this off, and
   `Win+Alt+F` exempts one window, for video.
 - **Per-monitor geometry.** Zones come from `GetMonitorInfo().rcWork`, not
   `SystemInformation.WorkingArea` — the latter is primary-monitor-only and DPI-scaled,

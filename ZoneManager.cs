@@ -432,6 +432,7 @@ public sealed class ZoneManager(SplitConfig config)
     /// </summary>
     public static bool IsFullscreenWebApp(IntPtr hWnd) =>
         FullscreenHold.IsChromeless(GetWindowLongPtr(hWnd, GWL_STYLE))
+        && FullscreenHold.IsBrowser(WinEventHookService.OwnerProcess(hWnd))
         && FullscreenHold.IsInstalledWebApp(WinEventHookService.OwnerProcess(hWnd), WindowList.AppIdOf(hWnd));
 
     public static uint QuietFlag(IntPtr hWnd) => IsFullscreenWebApp(hWnd) ? SWP_NOSENDCHANGING : 0;
@@ -456,11 +457,11 @@ public sealed class ZoneManager(SplitConfig config)
 
         uint quiet = QuietFlag(hWnd);
 
-        // A web app the browser has shrunk into the background ignores a quiet resize: the window
-        // would move and the page inside would keep its old size. An ordinary move clears that
-        // state (and comes out as the whole display), and the quiet one below then sticks.
-        if (quiet != 0 && TryGetMonitor(hWnd, out var geo)
-            && FullscreenHold.IsBackgroundShrink(win.Height, geo.Bounds.Height))
+        // A browser that has put its fullscreen window in the background ignores a quiet resize: the
+        // window would move and the page inside keep its old size. Nothing outside can see that
+        // state, so it is always cleared first: an ordinary move does that, and comes out as the
+        // whole display. The quiet one below then sticks, unless the browser was too busy to take it.
+        if (quiet != 0 && TryGetMonitor(hWnd, out var geo) && IsBorderlessFullscreen(hWnd, win, geo.Bounds))
             SetWindowPos(hWnd, HWND_TOP, target.Left, target.Top, target.Width, target.Height,
                 SWP_NOACTIVATE | SWP_NOZORDER);
 
@@ -550,6 +551,10 @@ public sealed class ZoneManager(SplitConfig config)
             SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | QuietFlag(hWnd));
         Log.Write($"  topmost={topmost} for 0x{hWnd:X}");
     }
+
+    /// <summary>The test <see cref="ClampToZone"/> itself uses for having nothing to do.</summary>
+    public static bool IsInPlace(IntPtr hWnd, RECT win, RECT zone) =>
+        !IsMaximized(hWnd) && Near(win, AllowForInvisibleBorder(hWnd, zone));
 
     private static bool Near(RECT a, RECT b) =>
         Math.Abs(a.Left - b.Left)   <= Tolerance && Math.Abs(a.Top - b.Top)       <= Tolerance &&

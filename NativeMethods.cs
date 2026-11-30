@@ -44,6 +44,7 @@ public static class Native
     public const uint SWP_NOZORDER     = 0x0004;
     public const uint SWP_NOSIZE       = 0x0001;
     public const uint SWP_NOMOVE       = 0x0002;
+    public const int WM_SETTINGCHANGE = 0x001A, WM_DISPLAYCHANGE = 0x007E, SPI_SETWORKAREA = 0x002F;
     public const uint SWP_NOSENDCHANGING = 0x0400;
 
     // ---- hit testing (telling a resize from a move) ------------------------

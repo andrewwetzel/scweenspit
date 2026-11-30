@@ -12,6 +12,7 @@ public class FullscreenHoldTests
     [InlineData("chrome", "Chrome", false)]
     [InlineData("chrome", "Chrome.UserData.Profile1", false)]
     [InlineData("msedge", "MSEdge", false)]
+    [InlineData("msedge", "Microsoft.MicrosoftEdge.Stable_8wekyb3d8bbwe!App", false)]
     [InlineData("chrome", "", false)]
     [InlineData("SomeGame", "Publisher.Game_abcdefgh!App", false)]
     public void Tells_a_web_app_from_everything_else(string process, string appId, bool expected) =>
@@ -26,10 +27,4 @@ public class FullscreenHoldTests
     public void Chromeless_means_no_title_bar(long style, bool expected) =>
         Assert.Equal(expected, FullscreenHold.IsChromeless(style));
 
-    [Theory]
-    [InlineData(1439, 1440, true)]
-    [InlineData(1440, 1440, false)]
-    [InlineData(1438, 1440, false)]
-    public void Background_shrink_is_exactly_one_pixel(int window, int monitor, bool expected) =>
-        Assert.Equal(expected, FullscreenHold.IsBackgroundShrink(window, monitor));
 }
