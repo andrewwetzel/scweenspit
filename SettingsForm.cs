@@ -226,6 +226,13 @@ public sealed class SettingsForm : Form
         clamp.CheckedChanged += (_, _) => { config.AutoClamp = clamp.Checked; Save(); };
         page.Controls.Add(clamp);
 
+        var webApps = Theme.Toggle("Keep fullscreen web apps in their zone", config.ClampWebApps);
+        webApps.CheckedChanged += (_, _) => { config.ClampWebApps = webApps.Checked; Save(); };
+        page.Controls.Add(webApps);
+        page.Controls.Add(Theme.Caption(
+            "For apps installed from Chrome or Edge, and only while the clamp above is on. Win+Alt+F " +
+            "lets the window in front fill its display, or stops it."));
+
         var drag = Theme.Toggle("Snap windows into a zone when dropped there", config.DragToZone);
         drag.CheckedChanged += (_, _) => { config.DragToZone = drag.Checked; Save(); };
         page.Controls.Add(drag);

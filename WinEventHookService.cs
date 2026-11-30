@@ -89,6 +89,14 @@ public sealed class WinEventHookService : IDisposable
     // Windows the user personally dragged across a display boundary. Their choice stands.
     private readonly ConcurrentDictionary<IntPtr, byte> allowedToSpan = new();
 
+    // Fullscreen web apps get one put-back per expansion instead of the retries below.
+    private readonly PutBackGate<IntPtr> webApps = new();
+
+    /// <summary>Allowed to fill its display: asked for by hand, or a web app with their clamp off.</summary>
+    private bool MayFill(IntPtr hWnd) =>
+        allowedToFill.ContainsKey(hWnd)
+        || (!zones.Config.ClampWebApps && ZoneManager.IsFullscreenWebApp(hWnd));
+
     // Windows the user asked to fill their whole display. Fullscreen video, usually.
     private readonly ConcurrentDictionary<IntPtr, byte> allowedToFill = new();
 
@@ -164,6 +172,7 @@ public sealed class WinEventHookService : IDisposable
         owners.Clear();
         allowedToSpan.Clear();
         allowedToFill.Clear();
+        webApps.Clear();
         pendingShow.Clear();
         pendingVerify.Clear();
         clampRate.Clear();
@@ -208,6 +217,7 @@ public sealed class WinEventHookService : IDisposable
                     !ZoneManager.TryGetMonitor(hWnd, out var geo) ||
                     !ZoneManager.NeedsClamp(hWnd, win, geo.Bounds))
                 {
+                    webApps.Shrank(hWnd);
                     return;
                 }
             }
@@ -236,6 +246,7 @@ public sealed class WinEventHookService : IDisposable
             // which zone a later maximize lands in, and letting it go stale sends the window back
             // to whichever zone owns the middle of the screen.
             lastNormal[hWnd] = win;
+            webApps.Shrank(hWnd);
 
             if (!dragging) KeepOnOneDisplay(hWnd, win, geo);
             return;
@@ -247,7 +258,7 @@ public sealed class WinEventHookService : IDisposable
 
         // Hooks may be up purely to serve drag-to-zone.
         if (!zones.Config.AutoClamp) return;
-        if (allowedToFill.ContainsKey(hWnd)) return;
+        if (MayFill(hWnd)) return;
 
         // Both of these are terminal states: the window stays fullscreen, so an unthrottled line
         // here repeats for the life of the window.
@@ -265,8 +276,18 @@ public sealed class WinEventHookService : IDisposable
         }
 
         long now = Environment.TickCount64;
+        bool webApp = ZoneManager.IsFullscreenWebApp(hWnd);
+        if (webApp)
+        {
+            var verdict = webApps.Grew(hWnd, now);
+            if (verdict == PutBack.StopNow)
+                Log.Write($"0x{hWnd:X} ({owner}) grew back right after being put in its zone; leaving it fullscreen");
+            if (verdict != PutBack.Move) return;
+        }
+
         var (count, windowStart) = clampRate.TryGetValue(hWnd, out var cr) ? cr : (0, now);
-        if (now - windowStart > 2_000)
+        if (webApp) { }   // the gate above is its limit
+        else if (now - windowStart > 2_000)
         {
             count = 1;
             windowStart = now;
@@ -330,6 +351,7 @@ public sealed class WinEventHookService : IDisposable
     {
         if (allowedToFill.TryRemove(hWnd, out _))
         {
+            webApps.Forget(hWnd);
             Reconcile(hWnd);
             return false;
         }
@@ -515,7 +537,7 @@ public sealed class WinEventHookService : IDisposable
             var hWnd = window.Handle;
             if (!IsClampTarget(hWnd)) continue;
             if (zones.Config.IsExcluded(OwnerProcess(hWnd), ClassNameOf(hWnd))) continue;
-            if (allowedToFill.ContainsKey(hWnd)) continue;
+            if (MayFill(hWnd)) continue;
             if (!GetWindowRect(hWnd, out var rect)) continue;
 
             var painted = ZoneManager.TryGetPaintedRect(hWnd, out var p) ? p : rect;
@@ -564,7 +586,7 @@ public sealed class WinEventHookService : IDisposable
             if (!lastNormal.TryGetValue(hWnd, out var prev)) continue;
             if (!IsClampTarget(hWnd)) continue;
             if (zones.Config.IsExcluded(OwnerProcess(hWnd), ClassNameOf(hWnd))) continue;
-            if (allowedToFill.ContainsKey(hWnd)) continue;
+            if (MayFill(hWnd)) continue;
             if (!GetWindowRect(hWnd, out var rect)) continue;
 
             var painted = ZoneManager.TryGetPaintedRect(hWnd, out var p) ? p : rect;
@@ -601,7 +623,7 @@ public sealed class WinEventHookService : IDisposable
             var hWnd = window.Handle;
             if (!IsClampTarget(hWnd)) continue;
             if (zones.Config.IsExcluded(OwnerProcess(hWnd), ClassNameOf(hWnd))) continue;
-            if (allowedToFill.ContainsKey(hWnd)) continue;
+            if (MayFill(hWnd)) continue;
             if (!GetWindowRect(hWnd, out var rect)) continue;
             var painted = ZoneManager.TryGetPaintedRect(hWnd, out var p) ? p : rect;
             if (within is { } area && ZoneManager.OverlapArea(painted, area) <= 0) continue;
@@ -825,6 +847,9 @@ public sealed class WinEventHookService : IDisposable
         lastNormal[hWnd] = zone.Rect;
         Touch(hWnd); // restamp: the move itself is about to echo back as LOCATIONCHANGE
 
+        // No re-checking a web app: that would be the second attempt it is not to get.
+        if (ZoneManager.IsFullscreenWebApp(hWnd)) { pendingVerify.TryRemove(hWnd, out _); return; }
+
         int attempts = pendingVerify.TryGetValue(hWnd, out var pv) ? pv.Attempts + 1 : 1;
         pendingVerify[hWnd] = (zone, attempts, Environment.TickCount64 + zones.Config.DebounceMs + 60);
         verify.Start();
@@ -843,7 +868,7 @@ public sealed class WinEventHookService : IDisposable
         {
             if (now < state.CheckAt) continue;
 
-            if (!IsWindow(hWnd) || !IsClampTarget(hWnd))
+            if (!IsWindow(hWnd) || !IsClampTarget(hWnd) || ZoneManager.IsFullscreenWebApp(hWnd))
             {
                 pendingVerify.TryRemove(hWnd, out _);
                 continue;
@@ -1019,6 +1044,8 @@ public sealed class WinEventHookService : IDisposable
                 if (!IsWindow(key)) allowedToSpan.TryRemove(key, out _);
             foreach (var key in allowedToFill.Keys)
                 if (!IsWindow(key)) allowedToFill.TryRemove(key, out _);
+            foreach (var key in webApps.Windows)
+                if (!IsWindow(key)) webApps.Forget(key);
             foreach (var key in madeTopmost.Keys)
                 if (!IsWindow(key)) madeTopmost.TryRemove(key, out _);
 

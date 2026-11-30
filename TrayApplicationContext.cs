@@ -313,6 +313,7 @@ public sealed class TrayApplicationContext : ApplicationContext
             });
 
         Add("Clamp maximised windows to zones", config.AutoClamp, v => config.AutoClamp = v);
+        Add("Keep fullscreen web apps in their zone", config.ClampWebApps, v => config.ClampWebApps = v);
         Add("Drag windows into zones", config.DragToZone, v => config.DragToZone = v);
         Add("Keep windows on one display", config.KeepOnOneDisplay, v => config.KeepOnOneDisplay = v);
         menu.DropDownItems.Add(new ToolStripSeparator());

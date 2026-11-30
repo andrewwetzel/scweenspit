@@ -430,11 +430,11 @@ public sealed class ZoneManager(SplitConfig config)
     /// is the only move it does not get to overrule. Ordinary browser windows are left out, so
     /// video played fullscreen from a tab is treated as it always was.
     /// </summary>
-    private static bool MustMoveQuietly(IntPtr hWnd) =>
+    public static bool IsFullscreenWebApp(IntPtr hWnd) =>
         FullscreenHold.IsChromeless(GetWindowLongPtr(hWnd, GWL_STYLE))
         && FullscreenHold.IsInstalledWebApp(WinEventHookService.OwnerProcess(hWnd), WindowList.AppIdOf(hWnd));
 
-    public static uint QuietFlag(IntPtr hWnd) => MustMoveQuietly(hWnd) ? SWP_NOSENDCHANGING : 0;
+    public static uint QuietFlag(IntPtr hWnd) => IsFullscreenWebApp(hWnd) ? SWP_NOSENDCHANGING : 0;
 
     /// <summary>
     /// Moves the window into <paramref name="zone"/>. Returns false when it was already there,

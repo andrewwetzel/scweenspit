@@ -780,6 +780,7 @@ window will fight, and the loser retries.
 ```json
 {
   "AutoClamp": true,
+  "ClampWebApps": true,
   "DebounceMs": 400,
   "Padding": 0,
   "SuppressWindowsSnap": false,
@@ -878,7 +879,9 @@ Three details that this design lives or dies by:
   position it is offered back to the whole display, so an installed web app (Chrome or Edge, told
   from a browser window by its application id) is placed with `SWP_NOSENDCHANGING`. It grows back
   when Windows next activates it and is put back again, which can show as a brief flash. A browser
-  window is not treated this way. `Win+Alt+F` exempts one window, for video.
+  window is not treated this way. Each expansion gets one put-back; an app that grows straight back
+  is logged and left fullscreen until it next leaves it. `ClampWebApps` turns this off, and
+  `Win+Alt+F` exempts one window, for video.
 - **Per-monitor geometry.** Zones come from `GetMonitorInfo().rcWork`, not
   `SystemInformation.WorkingArea` — the latter is primary-monitor-only and DPI-scaled,
   which breaks mixed-DPI multi-monitor setups. The process is PerMonitorV2 aware, so all
