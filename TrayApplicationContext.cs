@@ -1049,7 +1049,7 @@ public sealed class TrayApplicationContext : ApplicationContext
 
             Notify(hook.ToggleFillAllowed(target)
                 ? "This window may fill the whole display when fullscreen."
-                : "This window will stay in its zone when fullscreen.");
+                : "This window follows the normal rules again.");
             return;
         }
 

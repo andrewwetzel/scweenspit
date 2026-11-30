@@ -15,7 +15,10 @@ public static class FullscreenHold
     /// </summary>
     public static bool IsInstalledWebApp(string process, string appId) =>
         Browsers.Contains(process)
-        && (appId.Contains("_crx_", StringComparison.OrdinalIgnoreCase) || appId.Contains('!'));
+        && (appId.Contains("_crx_", StringComparison.OrdinalIgnoreCase)
+            || (appId.Contains('!') && !appId.StartsWith("Microsoft.MicrosoftEdge", StringComparison.OrdinalIgnoreCase)));
+
+    public static bool IsBrowser(string process) => Browsers.Contains(process);
 
     private static readonly HashSet<string> Browsers = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -25,10 +28,4 @@ public static class FullscreenHold
     /// <summary>No title bar. WS_CAPTION is two bits, and both are needed to have one.</summary>
     public static bool IsChromeless(long style) => (style & WS_CAPTION) != WS_CAPTION;
 
-    /// <summary>
-    /// A browser shrinks its background fullscreen window to one pixel short of the display, and
-    /// will not lay the page out again while it remembers having done so.
-    /// </summary>
-    public static bool IsBackgroundShrink(int windowHeight, int monitorHeight) =>
-        monitorHeight - windowHeight == 1;
 }

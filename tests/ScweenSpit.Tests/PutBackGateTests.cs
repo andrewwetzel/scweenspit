@@ -7,37 +7,35 @@ public class PutBackGateTests
     private readonly PutBackGate<int> gate = new();
 
     [Fact]
-    public void Puts_a_window_back_once_then_stops_for_good_while_it_insists()
+    public void One_put_back_for_each_foreground_change()
     {
-        Assert.Equal(PutBack.Move, gate.Grew(1, 0));
-        Assert.Equal(PutBack.StopNow, gate.Grew(1, 100));
-        for (long t = 200; t < 60_000; t += 700)
-            Assert.Equal(PutBack.Stopped, gate.Grew(1, t));
+        Assert.False(gate.Spent(1, 7));
+        gate.Moved(1, 7);
+        Assert.True(gate.Spent(1, 7));
+        Assert.False(gate.Spent(1, 8));
     }
 
     [Fact]
-    public void A_later_expansion_gets_its_own_put_back()
+    public void A_refusal_is_reported_once_per_foreground_change()
     {
-        Assert.Equal(PutBack.Move, gate.Grew(1, 0));
-        Assert.Equal(PutBack.Move, gate.Grew(1, PutBackGate<int>.InsistMs));
+        gate.Moved(1, 7);
+        Assert.True(gate.Refuse(1, 7));
+        Assert.False(gate.Refuse(1, 7));
+        Assert.True(gate.Refuse(1, 8));
     }
 
     [Fact]
-    public void Leaving_full_size_rearms_but_does_not_excuse_insisting()
+    public void Leaving_fullscreen_allows_another()
     {
-        gate.Grew(1, 0);
-        gate.Grew(1, 100);
-        gate.Shrank(1);
-        Assert.Equal(PutBack.StopNow, gate.Grew(1, 200));
-        gate.Shrank(1);
-        Assert.Equal(PutBack.Move, gate.Grew(1, 5_000));
+        gate.Moved(1, 7);
+        gate.LeftFullscreen(1);
+        Assert.False(gate.Spent(1, 7));
     }
 
     [Fact]
     public void Windows_do_not_affect_each_other()
     {
-        gate.Grew(1, 0);
-        gate.Grew(1, 1);
-        Assert.Equal(PutBack.Move, gate.Grew(2, 1));
+        gate.Moved(1, 7);
+        Assert.False(gate.Spent(2, 7));
     }
 }
