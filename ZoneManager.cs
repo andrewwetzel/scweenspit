@@ -460,7 +460,7 @@ public sealed class ZoneManager(SplitConfig config)
         // A browser that has put its fullscreen window in the background ignores a quiet resize: the
         // window would move and the page inside keep its old size. Nothing outside can see that
         // state, so it is always cleared first: an ordinary move does that, and comes out as the
-        // whole display. The quiet one below then sticks.
+        // whole display. The quiet one below then sticks, unless the browser was too busy to take it.
         if (quiet != 0 && TryGetMonitor(hWnd, out var geo) && IsBorderlessFullscreen(hWnd, win, geo.Bounds))
             SetWindowPos(hWnd, HWND_TOP, target.Left, target.Top, target.Width, target.Height,
                 SWP_NOACTIVATE | SWP_NOZORDER);

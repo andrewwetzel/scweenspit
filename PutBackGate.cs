@@ -6,7 +6,7 @@ public enum PutBack { Move, InPlace, Refuse }
 /// One put-back for each expansion of a fullscreen web app, never a tug of war, in every layout.
 ///
 /// A browser grows its fullscreen window back for reasons of its own: a change of foreground
-/// window, a change of work area, a change of displays. Each of those is a cause, and buys one
+/// window, a change of work area, a change of displays, the end of a drag. Each of those is a cause, and buys one
 /// put-back. Growing back with no cause since the last one is the app insisting, and is refused
 /// however long it takes about it. A cause that arrives late hands the refused windows back for
 /// another look, because it and the growth it explains come from different places in no fixed order.

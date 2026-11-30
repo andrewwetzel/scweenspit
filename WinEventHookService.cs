@@ -211,7 +211,8 @@ public sealed class WinEventHookService : IDisposable
         try
         {
             if (eventType == EVENT_SYSTEM_MOVESIZESTART) { DragBegin(hWnd); return; }
-            if (eventType == EVENT_SYSTEM_MOVESIZEEND)   { DragEnd(hWnd); return; }
+            // A browser resizes its fullscreen window at the end of every drag of another of its own.
+            if (eventType == EVENT_SYSTEM_MOVESIZEEND)   { NoteCause(); DragEnd(hWnd); return; }
             if (eventType == EVENT_SYSTEM_FOREGROUND)    { NoteCause(); return; }
             if (eventType == EVENT_OBJECT_SHOW)          { QueueShow(hWnd); return; }
 
@@ -338,7 +339,7 @@ public sealed class WinEventHookService : IDisposable
 
     /// <summary>
     /// Something that makes browsers grow their fullscreen windows: the foreground, the work area or
-    /// the displays changed. Call on the UI thread.
+    /// the displays changed, or a window was dragged or resized. Call on the UI thread.
     /// </summary>
     public void NoteCause()
     {
