@@ -820,3 +820,7 @@ In rough order of likelihood:
 
 Note that an unelevated ScweenSpit cannot move windows owned by an elevated process — Windows
 blocks it (UIPI). The log says so explicitly when it happens.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
