@@ -694,6 +694,7 @@ public sealed class SplitConfig
     public static SplitConfig Default() => new()
     {
         Version = CurrentVersion,
+        Exclude = new() { "vlc", "mpv.exe", "UnityWndClass" },
         Monitors = { [Fallback] = new MonitorLayout { Zones = { new(0, 0, .70, 1), new(.70, 0, 1, 1) } } },
     };
 
@@ -702,7 +703,7 @@ public sealed class SplitConfig
     {
         if (DebounceMs < 50) DebounceMs = 50;
         if (Padding < 0) Padding = 0;
-        Exclude = Exclude.Where(e => !string.IsNullOrWhiteSpace(e)).Select(e => e.Trim()).Distinct().ToList();
+        Exclude = (Exclude ?? new()).Where(e => !string.IsNullOrWhiteSpace(e)).Select(e => e.Trim()).Distinct().ToList();
 
         // Not a bar setting, so it comes before them: a record of "everything was off" cannot be
         // what the machine looked like before ScweenSpit, and restoring it is exactly why snapping
@@ -885,8 +886,10 @@ public sealed class SplitConfig
         TaskbarAutoHide = o.TaskbarAutoHide;
         ShowBars = o.ShowBars;
         StopMinimiseAnimation = o.StopMinimiseAnimation;
-        // SnapRestore is deliberately NOT copied: it records what this process changed on the
-        // system, and the disk copy may be older than what we are currently holding.
+        // SnapRestore, TaskbarRestore and AnimationRestore are deliberately NOT copied: they
+        // record what this process changed on the system, and the disk copy may be older than what
+        // we are currently holding.
+        KeepOnOneDisplay = o.KeepOnOneDisplay;
         DragToZone = o.DragToZone;
         DragModifier = o.DragModifier;
         SpanModifier = o.SpanModifier;

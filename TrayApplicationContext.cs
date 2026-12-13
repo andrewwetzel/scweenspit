@@ -580,10 +580,17 @@ public sealed class TrayApplicationContext : ApplicationContext
     {
         void SaveFromPoller()
         {
-            if (tray.ContextMenuStrip is { IsHandleCreated: true } menu && menu.InvokeRequired)
-                menu.BeginInvoke(config.Save);
+            if (marshaller.IsDisposed || !marshaller.IsHandleCreated) return;
+            if (marshaller.InvokeRequired)
+            {
+                try { marshaller.BeginInvoke(config.Save); }
+                catch (ObjectDisposedException) { }
+                catch (InvalidOperationException) { }
+            }
             else
+            {
                 config.Save();
+            }
         }
 
         RemoteChatUsage.Configure(config.RemoteChats, SaveFromPoller);
