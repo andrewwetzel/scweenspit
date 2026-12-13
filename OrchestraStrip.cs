@@ -6,9 +6,9 @@ namespace ScweenSpit;
 
 /// <summary>
 /// Draws the orchestrator strip: one chunk per repo each orchestrator is working in, with how long
-/// it has been at it and how many children of each kind it has there, e.g. "◆ mono 3:12:05 ● 3 ● 1".
+/// it has been at it and how many children of each kind it has there, e.g. "◆ exam 3:12:05 ● 3 ● 1".
 /// The counts carry no names: each is drawn in its service's own colour — Claude's blue,
-/// Antigravity's violet — the same ones the usage strips beside it use.
+/// Antigravity's violet — matching the remote chat strips beside it.
 ///
 /// The timer is drawn from the local clock on every repaint, so it ticks with the bar's own
 /// one-second refresh rather than with the feed's poll.

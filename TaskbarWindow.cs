@@ -91,16 +91,14 @@ public sealed class TaskbarWindow : Form
     // Plasma task manager does, rather than always raising the same one.
     private readonly Dictionary<string, int> cycle = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Bitmap> fileIcons = new(StringComparer.OrdinalIgnoreCase);
-    private enum TrackerSection { Usage, ClaudeChats, Antigravity, AntigravityChats, Orchestra, Bambu, Machine }
+    private enum TrackerSection { ClaudeChats, AntigravityChats, Orchestra, Bambu, Machine }
     private const int DividerGrabRadius = 5;
     private const int MinTrackerExtent = 48;
     private const int MaxTrackerExtent = 1200;
 
     private int hovered = -1, hoveredStatus = -1;
     private bool hoveredStart;
-    private bool hoveredUsage;
     private bool hoveredClaudeChats;
-    private bool hoveredAntigravity;
     private bool hoveredAntigravityChats;
     private string? hoveredRemoteChatId;
     private bool hoveredOrchestra;
@@ -214,8 +212,6 @@ public sealed class TaskbarWindow : Form
                 remoteGlowTimer.Stop();
                 return;
             }
-            if (UsageVisible && settings.ShowRemoteChats) Invalidate(UsageArea);
-            if (AntigravityVisible && settings.ShowRemoteChats) Invalidate(AntigravityArea);
             if (ClaudeChatsVisible) Invalidate(ClaudeChatsArea);
             if (AntigravityChatsVisible) Invalidate(AntigravityChatsArea);
             if (OrchestraVisible) Invalidate(OrchestraArea);
@@ -482,16 +478,9 @@ public sealed class TaskbarWindow : Form
         ? (Vertical ? 48 : Math.Clamp((int)Math.Round(Breadth * 1.76), 88, 136))
         : 0;
 
-    /// <summary>
-    /// Shown whenever the bar is set to show it. Deliberately not also gated on usage tracking being
-    /// configured: hiding it until a session key exists means ticking the box appears to do nothing,
-    /// with no hint that anything further is needed. The strip renders its own unconfigured state.
-    /// </summary>
-    private bool UsageVisible => settings.ShowUsage;
-    private bool ClaudeChatsVisible => !UsageVisible && settings.ShowRemoteChats && RemoteChatUsage.ShouldShowServiceStrip(RemoteChatService.Claude);
-    private bool AntigravityVisible => settings.ShowAntigravity;
-    private bool AntigravityChatsVisible => !AntigravityVisible && settings.ShowRemoteChats && RemoteChatUsage.ShouldShowServiceStrip(RemoteChatService.Antigravity);
-    private bool RemoteChatsVisible => settings.ShowRemoteChats && (UsageVisible || AntigravityVisible || ClaudeChatsVisible || AntigravityChatsVisible);
+    private bool ClaudeChatsVisible => settings.ShowRemoteChats && RemoteChatUsage.ShouldShowServiceStrip(RemoteChatService.Claude);
+    private bool AntigravityChatsVisible => settings.ShowRemoteChats && RemoteChatUsage.ShouldShowServiceStrip(RemoteChatService.Antigravity);
+    private bool RemoteChatsVisible => ClaudeChatsVisible || AntigravityChatsVisible;
     private bool BambuVisible => settings.ShowBambu;
     private bool MachineVisible => settings.ShowMachine;
 
@@ -506,20 +495,18 @@ public sealed class TaskbarWindow : Form
     private bool OrchestraVisible => (settings.ShowOrchestra ?? monitor.IsPrimary)
                                      && OrchestraUsage.Current is { } o && o.Feeds.Any(f => f.Answered && f.Active);
 
-    private (int Usage, int ClaudeChats, int Antigravity, int AntigravityChats, int Orchestra, int Bambu, int Machine) DefaultTrackerExtents()
+    private (int ClaudeChats, int AntigravityChats, int Orchestra, int Bambu, int Machine) DefaultTrackerExtents()
     {
         int maxRows = Math.Clamp(settings.TrackerMaxRows, 1, 6);
         int scale = Math.Clamp(settings.TrackerScale, 80, 300);
 
-        int u = UsageVisible ? UsageStrip.Extent(Vertical, maxRows, Breadth, scale) : 0;
         int cc = ClaudeChatsVisible ? UsageStrip.RemoteChatsExtent(Vertical, maxRows, Breadth, scale, RemoteChatService.Claude) : 0;
-        int a = AntigravityVisible ? UsageStrip.AntigravityExtent(Vertical, maxRows, Breadth, scale) : 0;
         int ac = AntigravityChatsVisible ? UsageStrip.RemoteChatsExtent(Vertical, maxRows, Breadth, scale, RemoteChatService.Antigravity) : 0;
         int o = OrchestraVisible ? OrchestraStrip.Extent(Vertical, maxRows, Breadth, scale) : 0;
         int b = BambuVisible ? UsageStrip.BambuExtent(Vertical, maxRows, Breadth, scale) : 0;
         int m = MachineVisible ? MeterStrip.Extent(Vertical, Math.Max(3, machine.Count), maxRows, Breadth, scale) : 0;
 
-        int baseTotal = u + cc + a + ac + o + b + m;
+        int baseTotal = cc + ac + o + b + m;
         if (!Vertical && baseTotal > 0 && Width > 0)
         {
             int trayAndClock = TrayItems().Count * StatusIconSize + ClockExtent;
@@ -528,12 +515,10 @@ public sealed class TaskbarWindow : Form
 
             if (settings.ExpandTrackers && available > baseTotal)
             {
-                int barBase = u + a + b + m;
+                int barBase = b + m;
                 if (barBase > 0)
                 {
                     double factor = Math.Min(1.65, Math.Max(1.0, (available - cc - ac - o) / (double)barBase));
-                    u = (int)Math.Round(u * factor);
-                    a = (int)Math.Round(a * factor);
                     b = (int)Math.Round(b * factor);
                     m = (int)Math.Round(m * factor);
                 }
@@ -541,9 +526,7 @@ public sealed class TaskbarWindow : Form
             else if (available > 0 && available < baseTotal)
             {
                 double factor = Math.Max(0.68, available / (double)baseTotal);
-                u = (int)Math.Round(u * factor);
                 cc = (int)Math.Round(cc * factor);
-                a = (int)Math.Round(a * factor);
                 ac = (int)Math.Round(ac * factor);
                 o = (int)Math.Round(o * factor);
                 b = (int)Math.Round(b * factor);
@@ -551,19 +534,15 @@ public sealed class TaskbarWindow : Form
             }
         }
 
-        return (u, cc, a, ac, o, b, m);
+        return (cc, ac, o, b, m);
     }
 
-    private (int Usage, int ClaudeChats, int Antigravity, int AntigravityChats, int Orchestra, int Bambu, int Machine) TrackerExtents()
+    private (int ClaudeChats, int AntigravityChats, int Orchestra, int Bambu, int Machine) TrackerExtents()
     {
-        var (u, cc, a, ac, o, b, m) = DefaultTrackerExtents();
+        var (cc, ac, o, b, m) = DefaultTrackerExtents();
 
-        if (UsageVisible && settings.UsageWidth is > 0 and var uw)
-            u = Math.Clamp(uw, MinTrackerExtent, MaxTrackerExtent);
         if (ClaudeChatsVisible && settings.RemoteChatsWidth is > 0 and var ccw)
             cc = Math.Clamp(ccw, MinTrackerExtent, MaxTrackerExtent);
-        if (AntigravityVisible && settings.AntigravityWidth is > 0 and var aw)
-            a = Math.Clamp(aw, MinTrackerExtent, MaxTrackerExtent);
         if (AntigravityChatsVisible && settings.AntigravityChatsWidth is > 0 and var acw)
             ac = Math.Clamp(acw, MinTrackerExtent, MaxTrackerExtent);
         if (OrchestraVisible && settings.OrchestraWidth is > 0 and var ow)
@@ -579,13 +558,11 @@ public sealed class TaskbarWindow : Form
             int trayAndClock = TrayItems().Count * StatusIconSize + ClockExtent;
             int minLeft = (Leading + 1) * Slot;
             int maxCluster = Math.Max(MinTrackerExtent, barLength - trayAndClock - minLeft);
-            int total = u + cc + a + ac + o + b + m;
+            int total = cc + ac + o + b + m;
             if (total > maxCluster && total > 0)
             {
                 double shrink = maxCluster / (double)total;
-                u = (int)Math.Round(u * shrink);
                 cc = (int)Math.Round(cc * shrink);
-                a = (int)Math.Round(a * shrink);
                 ac = (int)Math.Round(ac * shrink);
                 o = (int)Math.Round(o * shrink);
                 b = (int)Math.Round(b * shrink);
@@ -593,14 +570,12 @@ public sealed class TaskbarWindow : Form
             }
         }
 
-        return (u, cc, a, ac, o, b, m);
+        return (cc, ac, o, b, m);
     }
 
     private int ExtentForTracker(TrackerSection section) => section switch
     {
-        TrackerSection.Usage => UsageExtent,
         TrackerSection.ClaudeChats => ClaudeChatsExtent,
-        TrackerSection.Antigravity => AntigravityExtent,
         TrackerSection.AntigravityChats => AntigravityChatsExtent,
         TrackerSection.Orchestra => OrchestraExtent,
         TrackerSection.Bambu => BambuExtent,
@@ -609,9 +584,7 @@ public sealed class TaskbarWindow : Form
 
     private Rectangle AreaForTracker(TrackerSection section) => section switch
     {
-        TrackerSection.Usage => UsageArea,
         TrackerSection.ClaudeChats => ClaudeChatsArea,
-        TrackerSection.Antigravity => AntigravityArea,
         TrackerSection.AntigravityChats => AntigravityChatsArea,
         TrackerSection.Orchestra => OrchestraArea,
         TrackerSection.Bambu => BambuArea,
@@ -620,9 +593,7 @@ public sealed class TaskbarWindow : Form
 
     private static string NameForTracker(TrackerSection section) => section switch
     {
-        TrackerSection.Usage => "Claude usage",
         TrackerSection.ClaudeChats => "Claude remote chats",
-        TrackerSection.Antigravity => "Antigravity usage",
         TrackerSection.AntigravityChats => "Antigravity remote chats",
         TrackerSection.Orchestra => "Orchestrator",
         TrackerSection.Bambu => "Bambu printers",
@@ -631,9 +602,7 @@ public sealed class TaskbarWindow : Form
 
     private int? CustomWidthForTracker(TrackerSection section) => section switch
     {
-        TrackerSection.Usage => settings.UsageWidth,
         TrackerSection.ClaudeChats => settings.RemoteChatsWidth,
-        TrackerSection.Antigravity => settings.AntigravityWidth,
         TrackerSection.AntigravityChats => settings.AntigravityChatsWidth,
         TrackerSection.Orchestra => settings.OrchestraWidth,
         TrackerSection.Bambu => settings.BambuWidth,
@@ -645,9 +614,7 @@ public sealed class TaskbarWindow : Form
         int? clamped = width is > 0 and var w ? Math.Clamp(w, MinTrackerExtent, MaxTrackerExtent) : null;
         switch (section)
         {
-            case TrackerSection.Usage: settings.UsageWidth = clamped; break;
             case TrackerSection.ClaudeChats: settings.RemoteChatsWidth = clamped; break;
-            case TrackerSection.Antigravity: settings.AntigravityWidth = clamped; break;
             case TrackerSection.AntigravityChats: settings.AntigravityChatsWidth = clamped; break;
             case TrackerSection.Orchestra: settings.OrchestraWidth = clamped; break;
             case TrackerSection.Bambu: settings.BambuWidth = clamped; break;
@@ -657,9 +624,7 @@ public sealed class TaskbarWindow : Form
 
     private void ResetAllTrackerWidths()
     {
-        settings.UsageWidth = null;
         settings.RemoteChatsWidth = null;
-        settings.AntigravityWidth = null;
         settings.AntigravityChatsWidth = null;
         settings.OrchestraWidth = null;
         settings.BambuWidth = null;
@@ -671,18 +636,16 @@ public sealed class TaskbarWindow : Form
         int barLength = Vertical ? Height : Width;
         if (barLength <= 0) return MaxTrackerExtent;
 
-        var (u, cc, a, ac, o, b, m) = TrackerExtents();
+        var (cc, ac, o, b, m) = TrackerExtents();
         int current = section switch
         {
-            TrackerSection.Usage => u,
             TrackerSection.ClaudeChats => cc,
-            TrackerSection.Antigravity => a,
             TrackerSection.AntigravityChats => ac,
             TrackerSection.Orchestra => o,
             TrackerSection.Bambu => b,
             _ => m,
         };
-        int others = (u + cc + a + ac + o + b + m) - current;
+        int others = (cc + ac + o + b + m) - current;
         int trayAndClock = TrayItems().Count * StatusIconSize + ClockExtent;
         int minLeft = (Leading + 1) * Slot;
         return Math.Clamp(barLength - trayAndClock - minLeft - others, MinTrackerExtent, MaxTrackerExtent);
@@ -690,9 +653,7 @@ public sealed class TaskbarWindow : Form
 
     private bool TrackerVisible(TrackerSection section) => section switch
     {
-        TrackerSection.Usage => UsageVisible,
         TrackerSection.ClaudeChats => ClaudeChatsVisible,
-        TrackerSection.Antigravity => AntigravityVisible,
         TrackerSection.AntigravityChats => AntigravityChatsVisible,
         TrackerSection.Orchestra => OrchestraVisible,
         TrackerSection.Bambu => BambuVisible,
@@ -728,7 +689,7 @@ public sealed class TaskbarWindow : Form
 
     private static readonly TrackerSection[] DefaultTrackerOrder =
     [
-        TrackerSection.Usage, TrackerSection.ClaudeChats, TrackerSection.Antigravity, TrackerSection.AntigravityChats,
+        TrackerSection.ClaudeChats, TrackerSection.AntigravityChats,
         TrackerSection.Orchestra, TrackerSection.Bambu, TrackerSection.Machine,
     ];
 
@@ -785,12 +746,10 @@ public sealed class TaskbarWindow : Form
         return order;
     }
 
-    private static int ExtentOf((int Usage, int ClaudeChats, int Antigravity, int AntigravityChats, int Orchestra, int Bambu, int Machine) e,
+    private static int ExtentOf((int ClaudeChats, int AntigravityChats, int Orchestra, int Bambu, int Machine) e,
                                 TrackerSection section) => section switch
     {
-        TrackerSection.Usage => e.Usage,
         TrackerSection.ClaudeChats => e.ClaudeChats,
-        TrackerSection.Antigravity => e.Antigravity,
         TrackerSection.AntigravityChats => e.AntigravityChats,
         TrackerSection.Orchestra => e.Orchestra,
         TrackerSection.Bambu => e.Bambu,
@@ -823,11 +782,11 @@ public sealed class TaskbarWindow : Form
         return null;
     }
 
-    /// <summary>The two AI services' strips read as one group each when they sit side by side.</summary>
+    /// <summary>Service accent colours for the remote chat strips.</summary>
     private static int? AiFamily(TrackerSection section) => section switch
     {
-        TrackerSection.Usage or TrackerSection.ClaudeChats => 0,
-        TrackerSection.Antigravity or TrackerSection.AntigravityChats => 1,
+        TrackerSection.ClaudeChats => 0,
+        TrackerSection.AntigravityChats => 1,
         _ => null,
     };
 
@@ -844,9 +803,7 @@ public sealed class TaskbarWindow : Form
         Invalidate();
     }
 
-    private int UsageExtent => TrackerExtents().Usage;
     private int ClaudeChatsExtent => TrackerExtents().ClaudeChats;
-    private int AntigravityExtent => TrackerExtents().Antigravity;
     private int AntigravityChatsExtent => TrackerExtents().AntigravityChats;
     private int OrchestraExtent => TrackerExtents().Orchestra;
     private int BambuExtent => TrackerExtents().Bambu;
@@ -857,8 +814,8 @@ public sealed class TaskbarWindow : Form
     {
         get
         {
-            var (u, cc, a, ac, o, b, m) = TrackerExtents();
-            return u + cc + a + ac + o + b + m + TrayItems().Count * StatusIconSize + ClockExtent;
+            var (cc, ac, o, b, m) = TrackerExtents();
+            return cc + ac + o + b + m + TrayItems().Count * StatusIconSize + ClockExtent;
         }
     }
 
@@ -866,21 +823,19 @@ public sealed class TaskbarWindow : Form
 
     /// <summary>
     /// The strips run in the order this bar keeps (dragging one moves it); by default
-    ///   [◆ Claude Usage │ ◆ Claude Chats]  ║  [✦ Antigravity Usage │ ✦ Antigravity Chats]
-    /// followed by the orchestrator, Bambu printers and Computer usage. The tray comes after them all.
+    /// Claude Chats, Antigravity Chats, the orchestrator, Bambu printers and Computer usage.
+    /// The tray comes after them all.
     /// </summary>
     private int TrayStart
     {
         get
         {
-            var (u, cc, a, ac, o, b, m) = TrackerExtents();
-            return StatusStart + u + cc + a + ac + o + b + m;
+            var (cc, ac, o, b, m) = TrackerExtents();
+            return StatusStart + cc + ac + o + b + m;
         }
     }
 
-    private Rectangle UsageArea => StripAt(TrackerSection.Usage);
     private Rectangle ClaudeChatsArea => StripAt(TrackerSection.ClaudeChats);
-    private Rectangle AntigravityArea => StripAt(TrackerSection.Antigravity);
     private Rectangle AntigravityChatsArea => StripAt(TrackerSection.AntigravityChats);
     private Rectangle OrchestraArea => StripAt(TrackerSection.Orchestra);
     private Rectangle BambuArea => StripAt(TrackerSection.Bambu);
@@ -1183,16 +1138,14 @@ public sealed class TaskbarWindow : Form
         var div = DividerUnder(e.Location);
         if (div is not null)
         {
-            if (hoveredDivider != div || hovered != -1 || hoveredStatus != -1 || hoveredUsage
-                || hoveredClaudeChats || hoveredAntigravity || hoveredAntigravityChats
+            if (hoveredDivider != div || hovered != -1 || hoveredStatus != -1
+                || hoveredClaudeChats || hoveredAntigravityChats
                 || hoveredRemoteChatId is not null || hoveredOrchestra || hoveredBambu || hoveredMachine || hoveredStart)
             {
                 hoveredDivider = div;
                 hovered = -1;
                 hoveredStatus = -1;
-                hoveredUsage = false;
                 hoveredClaudeChats = false;
-                hoveredAntigravity = false;
                 hoveredAntigravityChats = false;
                 hoveredRemoteChatId = null;
                 hoveredOrchestra = false;
@@ -1209,47 +1162,38 @@ public sealed class TaskbarWindow : Form
 
         int under = SlotUnder(e.Location), tray = TrayUnder(e.Location);
         int maxRows = Math.Clamp(settings.TrackerMaxRows, 1, 6);
-        bool usage = UsageVisible && UsageArea.Contains(e.Location);
         bool claudeChats = ClaudeChatsVisible && ClaudeChatsArea.Contains(e.Location);
-        bool antigravity = AntigravityVisible && AntigravityArea.Contains(e.Location);
         bool agChats = AntigravityChatsVisible && AntigravityChatsArea.Contains(e.Location);
-        RemoteChatItem? remoteChatCircle = (usage && settings.ShowRemoteChats)
-            ? UsageStrip.HitTestHeaderChat(UsageArea, RemoteChatService.Claude, e.Location, maxRows)
-            : (antigravity && settings.ShowRemoteChats)
-                ? UsageStrip.HitTestHeaderChat(AntigravityArea, RemoteChatService.Antigravity, e.Location, maxRows)
-                : claudeChats
-                    ? UsageStrip.HitTestRemoteChat(ClaudeChatsArea, RemoteChatUsage.Current, e.Location, maxRows, RemoteChatService.Claude)
-                    : agChats
-                        ? UsageStrip.HitTestRemoteChat(AntigravityChatsArea, RemoteChatUsage.Current, e.Location, maxRows, RemoteChatService.Antigravity)
-                        : null;
+        RemoteChatItem? remoteChatCircle = claudeChats
+            ? UsageStrip.HitTestRemoteChat(ClaudeChatsArea, RemoteChatUsage.Current, e.Location, maxRows, RemoteChatService.Claude)
+            : agChats
+                ? UsageStrip.HitTestRemoteChat(AntigravityChatsArea, RemoteChatUsage.Current, e.Location, maxRows, RemoteChatService.Antigravity)
+                : null;
         string? remoteChatCircleId = remoteChatCircle?.Id;
         bool orchestra = OrchestraVisible && OrchestraArea.Contains(e.Location);
         bool bambu = BambuVisible && BambuArea.Contains(e.Location);
         bool load = MachineVisible && MachineArea.Contains(e.Location);
         bool start = settings.ShowStartButton && StartSlot.Contains(e.Location);
-        if (hoveredDivider is null && under == hovered && tray == hoveredStatus && usage == hoveredUsage
-            && claudeChats == hoveredClaudeChats && antigravity == hoveredAntigravity && agChats == hoveredAntigravityChats
+        if (hoveredDivider is null && under == hovered && tray == hoveredStatus
+            && claudeChats == hoveredClaudeChats && agChats == hoveredAntigravityChats
             && remoteChatCircleId == hoveredRemoteChatId
             && orchestra == hoveredOrchestra && bambu == hoveredBambu && load == hoveredMachine && start == hoveredStart) return;
 
         hoveredDivider = null;
         hovered = under;
         hoveredStatus = tray;
-        hoveredUsage = usage;
         hoveredClaudeChats = claudeChats;
-        hoveredAntigravity = antigravity;
         hoveredAntigravityChats = agChats;
         hoveredRemoteChatId = remoteChatCircleId;
         hoveredOrchestra = orchestra;
         hoveredBambu = bambu;
         hoveredMachine = load;
         hoveredStart = start;
-        Cursor = under >= 0 || tray >= 0 || usage || claudeChats || antigravity || agChats || orchestra || bambu || load || start
+        Cursor = under >= 0 || tray >= 0 || claudeChats || agChats || orchestra || bambu || load || start
             ? Cursors.Hand : Cursors.Default;
 
-        // An icons-only bar is unreadable without these. The strip needs one whatever the bar looks
-        // like: five pixels of colour cannot say which limit it is, or when it resets. A button
-        // showing a preview needs no tooltip — and would otherwise show both at once.
+        // An icons-only bar is unreadable without these. A button showing a preview needs no
+        // tooltip — and would otherwise show both at once.
         bool previewing = Previewable(under);
         tips.SetToolTip(this, start ? "Start"
                             : load ? MachineTip()
@@ -1258,8 +1202,6 @@ public sealed class TaskbarWindow : Form
                             : remoteChatCircle is not null ? UsageStrip.RemoteChatItemTip(remoteChatCircle)
                             : claudeChats ? UsageStrip.RemoteChatsTip(RemoteChatUsage.Current, RemoteChatService.Claude)
                             : agChats ? UsageStrip.RemoteChatsTip(RemoteChatUsage.Current, RemoteChatService.Antigravity)
-                            : antigravity ? UsageStrip.AntigravityTip(AntigravityUsage.Current)
-                            : usage ? UsageStrip.Tip(ClaudeUsage.Current)
                             : tray >= 0 ? TrayTip(TrayItems()[tray])
                             : under >= 0 && under < buttons.Count && !previewing ? Describe(buttons[under])
                             : string.Empty);
@@ -1341,9 +1283,7 @@ public sealed class TaskbarWindow : Form
 
         hovered = hoveredStatus = -1;
         hoveredStart = false;
-        hoveredUsage = false;
         hoveredClaudeChats = false;
-        hoveredAntigravity = false;
         hoveredAntigravityChats = false;
         hoveredRemoteChatId = null;
         hoveredOrchestra = false;
@@ -1415,8 +1355,6 @@ public sealed class TaskbarWindow : Form
 
         bool anyCustom = settings.RemoteChatsWidth is not null
             || settings.AntigravityChatsWidth is not null
-            || settings.UsageWidth is not null
-            || settings.AntigravityWidth is not null
             || settings.OrchestraWidth is not null
             || settings.BambuWidth is not null
             || settings.MachineWidth is not null;
@@ -1625,55 +1563,8 @@ public sealed class TaskbarWindow : Form
     {
         switch (section)
         {
-            case TrackerSection.Usage:
-                if (settings.ShowRemoteChats && RemoteChatUsage.Enabled)
-                {
-                    int maxR = Math.Clamp(settings.TrackerMaxRows, 1, 6);
-                    if (e.Button == MouseButtons.Left
-                        && UsageStrip.HitTestHeaderChat(UsageArea, RemoteChatService.Claude, e.Location, maxR) is { } clickedClaudeChat)
-                    {
-                        RemoteChatUsage.OpenChat(clickedClaudeChat);
-                        break;
-                    }
-                    if (e.Button == MouseButtons.Right
-                        || UsageStrip.IsPointInHeaderRow(UsageArea, RemoteChatService.Claude, e.Location, maxR)
-                        || RemoteChatUsage.GetStripChatsForService(RemoteChatService.Claude).Count > 0)
-                    {
-                        ShowRemoteChatsMenu(Cursor.Position, RemoteChatService.Claude);
-                        break;
-                    }
-                }
-                // Not set up yet (or expired): the useful destination is our own settings page, not the
-                // website that cannot tell ScweenSpit anything until a credential is in place.
-                if (ClaudeUsage.Enabled && ClaudeUsage.Current is not { NeedsKey: true })
-                    SystemStatus.Open(ClaudeUsage.UsagePage);
-                else
-                    OpenSettingsOrMenu("Claude usage");
-                break;
-
             case TrackerSection.ClaudeChats:
                 HandleRemoteChatsClick(e, ClaudeChatsArea, RemoteChatService.Claude);
-                break;
-
-            case TrackerSection.Antigravity:
-                if (settings.ShowRemoteChats && RemoteChatUsage.Enabled)
-                {
-                    int maxR = Math.Clamp(settings.TrackerMaxRows, 1, 6);
-                    if (e.Button == MouseButtons.Left
-                        && UsageStrip.HitTestHeaderChat(AntigravityArea, RemoteChatService.Antigravity, e.Location, maxR) is { } clickedAgChat)
-                    {
-                        RemoteChatUsage.OpenChat(clickedAgChat);
-                        break;
-                    }
-                    if (e.Button == MouseButtons.Right
-                        || UsageStrip.IsPointInHeaderRow(AntigravityArea, RemoteChatService.Antigravity, e.Location, maxR)
-                        || RemoteChatUsage.GetStripChatsForService(RemoteChatService.Antigravity).Count > 0)
-                    {
-                        ShowRemoteChatsMenu(Cursor.Position, RemoteChatService.Antigravity);
-                        break;
-                    }
-                }
-                OpenSettingsOrMenu("Antigravity usage");
                 break;
 
             case TrackerSection.AntigravityChats:
@@ -1822,17 +1713,11 @@ public sealed class TaskbarWindow : Form
         {
             menu.Items.Add(new ToolStripMenuItem("Open Antigravity", null,
                 (_, _) => RemoteChatUsage.OpenService(RemoteChatService.Antigravity)));
-            menu.Items.Add(new ToolStripMenuItem("Antigravity usage settings…", null,
-                (_, _) => OpenSettingsOrMenu("Antigravity usage")));
         }
         else
         {
             menu.Items.Add(new ToolStripMenuItem("Open Claude Code web (claude.ai/code)", null,
                 (_, _) => SystemStatus.Open(RemoteChatUsage.ClaudeCodeWebUrl)));
-            menu.Items.Add(new ToolStripMenuItem("Open Claude usage (claude.ai)", null,
-                (_, _) => SystemStatus.Open(ClaudeUsage.UsagePage)));
-            menu.Items.Add(new ToolStripMenuItem("Claude usage settings…", null,
-                (_, _) => OpenSettingsOrMenu("Claude usage")));
         }
         menu.Items.Add(new ToolStripMenuItem("Refresh remote chats now", null,
             (_, _) => RemoteChatUsage.Refresh()));
@@ -1998,28 +1883,26 @@ public sealed class TaskbarWindow : Form
         using var hot = new SolidBrush(Theme.Raised);
         using var resizeWash = new SolidBrush(Color.FromArgb(24, 74, 158, 255));
         using var divider = new Pen(Theme.Divider, 1f);
-        using var innerGroupDivider = new Pen(Color.FromArgb(38, 44, 56), 1f);
         using var activeDivider = new Pen(Theme.Accent, 2f);
         using var gripBrush = new SolidBrush(Color.FromArgb(95, 110, 132));
-        using var innerGripBrush = new SolidBrush(Color.FromArgb(62, 72, 90));
         using var activeGripBrush = new SolidBrush(Theme.Accent);
         using var claudeGroupAccent = new SolidBrush(Color.FromArgb(115, 130, 185, 250));
         using var agGroupAccent = new SolidBrush(Color.FromArgb(115, 196, 160, 255));
 
-        void DrawStripSeparator(Rectangle strip, TrackerSection section, bool innerAiPair = false)
+        void DrawStripSeparator(Rectangle strip, TrackerSection section)
         {
             bool active = draggingDivider == section || hoveredDivider == section;
             if (active)
                 g.FillRectangle(resizeWash, strip);
 
-            int inset = innerAiPair && !active ? 10 : 5;
-            var linePen = active ? activeDivider : (innerAiPair ? innerGroupDivider : divider);
-            var pillBrush = active ? activeGripBrush : (innerAiPair ? innerGripBrush : gripBrush);
+            int inset = 5;
+            var linePen = active ? activeDivider : divider;
+            var pillBrush = active ? activeGripBrush : gripBrush;
 
             if (Vertical)
             {
                 g.DrawLine(linePen, strip.X + inset, strip.Y, strip.Right - inset, strip.Y);
-                int pillW = active ? 16 : (innerAiPair ? 7 : 10);
+                int pillW = active ? 16 : 10;
                 int pillH = active ? 3 : 2;
                 g.FillRectangle(pillBrush,
                                 strip.X + (strip.Width - pillW) / 2, strip.Y - pillH / 2, pillW, pillH);
@@ -2028,7 +1911,7 @@ public sealed class TaskbarWindow : Form
             {
                 g.DrawLine(linePen, strip.X, strip.Y + inset, strip.X, strip.Bottom - inset);
                 int pillW = active ? 3 : 2;
-                int pillH = active ? 16 : (innerAiPair ? 7 : 10);
+                int pillH = active ? 16 : 10;
                 g.FillRectangle(pillBrush,
                                 strip.X - pillW / 2, strip.Y + (strip.Height - pillH) / 2, pillW, pillH);
             }
@@ -2044,25 +1927,7 @@ public sealed class TaskbarWindow : Form
         }
 
         int maxRows = Math.Clamp(settings.TrackerMaxRows, 1, 6);
-
-        // Grouping follows the strips wherever they have been dragged: a Claude strip next to the
-        // other Claude strip shares its accent and gets the lighter inner divider, one moved away
-        // from it stands alone.
         var shown = TrackerOrder().Where(TrackerVisible).ToList();
-        bool PairedWithPrevious(TrackerSection section)
-        {
-            int at = shown.IndexOf(section);
-            return at > 0 && AiFamily(section) is { } family && AiFamily(shown[at - 1]) == family;
-        }
-
-        if (UsageVisible)
-        {
-            var strip = UsageArea;
-            if (hoveredUsage) g.FillRectangle(hot, strip);
-            string? claudeHdrHover = hoveredUsage ? hoveredRemoteChatId : null;
-            UsageStrip.Paint(g, strip, ClaudeUsage.Current, maxRows, settings.ShowRemoteChats, claudeHdrHover);
-            DrawStripSeparator(strip, TrackerSection.Usage, innerAiPair: PairedWithPrevious(TrackerSection.Usage));
-        }
 
         if (ClaudeChatsVisible)
         {
@@ -2070,16 +1935,7 @@ public sealed class TaskbarWindow : Form
             if (hoveredClaudeChats) g.FillRectangle(hot, strip);
             string? claudeHoverId = hoveredClaudeChats ? hoveredRemoteChatId : null;
             UsageStrip.PaintRemoteChats(g, strip, RemoteChatUsage.Current, maxRows, claudeHoverId, hoveredClaudeChats, RemoteChatService.Claude);
-            DrawStripSeparator(strip, TrackerSection.ClaudeChats, innerAiPair: PairedWithPrevious(TrackerSection.ClaudeChats));
-        }
-
-        if (AntigravityVisible)
-        {
-            var strip = AntigravityArea;
-            if (hoveredAntigravity) g.FillRectangle(hot, strip);
-            string? agHdrHover = hoveredAntigravity ? hoveredRemoteChatId : null;
-            UsageStrip.PaintAntigravity(g, strip, AntigravityUsage.Current, maxRows, settings.ShowRemoteChats, agHdrHover);
-            DrawStripSeparator(strip, TrackerSection.Antigravity, innerAiPair: PairedWithPrevious(TrackerSection.Antigravity));
+            DrawStripSeparator(strip, TrackerSection.ClaudeChats);
         }
 
         if (AntigravityChatsVisible)
@@ -2088,7 +1944,7 @@ public sealed class TaskbarWindow : Form
             if (hoveredAntigravityChats) g.FillRectangle(hot, strip);
             string? agHoverId = hoveredAntigravityChats ? hoveredRemoteChatId : null;
             UsageStrip.PaintRemoteChats(g, strip, RemoteChatUsage.Current, maxRows, agHoverId, hoveredAntigravityChats, RemoteChatService.Antigravity);
-            DrawStripSeparator(strip, TrackerSection.AntigravityChats, innerAiPair: PairedWithPrevious(TrackerSection.AntigravityChats));
+            DrawStripSeparator(strip, TrackerSection.AntigravityChats);
         }
 
         // One accent across each run of same-service strips.

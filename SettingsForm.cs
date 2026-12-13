@@ -72,8 +72,6 @@ public sealed class SettingsForm : Form
         AddNav("General", ShowGeneral);
         AddNav("Layouts", ShowLayouts);
         AddNav("Taskbar", ShowTaskbar);
-        AddNav("Claude usage", ShowClaude);
-        AddNav("Antigravity usage", ShowAntigravity);
         AddNav("Remote chats", ShowRemoteChats);
         AddNav("Orchestrator", ShowOrchestra);
         AddNav("Bambu printers", ShowBambu);
@@ -814,8 +812,6 @@ public sealed class SettingsForm : Form
                 {
                     config.Bars[device] = settings ?? new BarSettings
                     {
-                        ShowUsage = config.Claude.Enabled || config.Bars.Values.Any(b => b.ShowUsage),
-                        ShowAntigravity = config.Antigravity.Enabled || config.Bars.Values.Any(b => b.ShowAntigravity),
                         ShowRemoteChats = config.RemoteChats.Enabled || config.Bars.Values.Any(b => b.ShowRemoteChats),
                         ShowBambu = config.Bambu.Enabled || config.Bars.Values.Any(b => b.ShowBambu),
                         ShowMachine = config.Bars.Values.Any(b => b.ShowMachine),
@@ -950,72 +946,6 @@ public sealed class SettingsForm : Form
             status.CheckedChanged += (_, _) => { settings.ShowStatus = status.Checked; Save(); };
             page.Controls.Add(status);
 
-            var usage = Theme.Toggle("Show Claude usage bars", settings.ShowUsage);
-            usage.CheckedChanged += (_, _) =>
-            {
-                settings.ShowUsage = usage.Checked;
-                if (usage.Checked) config.Claude.Enabled = true;
-                else if (!config.Bars.Values.Any(b => b.ShowUsage)) config.Claude.Enabled = false;
-                Save();
-                if (config.Claude.Enabled) ClaudeUsage.Refresh();
-                BeginInvoke(ShowTaskbar);
-            };
-            page.Controls.Add(usage);
-
-            // A toggle that appears to do nothing is worse than one that is not there. Say what is
-            // still missing, and offer the page that fixes it.
-            if (settings.ShowUsage && !ClaudeUsage.Enabled)
-            {
-                page.Controls.Add(new Label
-                {
-                    Text = "⚠  The strip is on the bar, but has nothing to show until Claude usage "
-                         + "tracking is switched on and either Claude Code is signed in or a session key is saved.",
-                    AutoSize = true, MaximumSize = new Size(470, 0), ForeColor = Color.FromArgb(235, 185, 110),
-                    Font = Theme.Face(9f), Margin = new Padding(0, 2, 0, 4),
-                });
-
-                var setUp = Theme.Action("Set up Claude usage", primary: true);
-                setUp.AutoSize = true;
-                setUp.Click += (_, _) => BeginInvoke(() => GoTo("Claude usage"));
-                page.Controls.Add(setUp);
-            }
-
-            if (!ClaudeUsage.Enabled)
-                page.Controls.Add(Theme.Caption(
-                    "Nothing is drawn for Claude until tracking is switched on under Claude usage."));
-
-            var antigravity = Theme.Toggle("Show Antigravity usage bars", settings.ShowAntigravity);
-            antigravity.CheckedChanged += (_, _) =>
-            {
-                settings.ShowAntigravity = antigravity.Checked;
-                if (antigravity.Checked) config.Antigravity.Enabled = true;
-                else if (!config.Bars.Values.Any(b => b.ShowAntigravity)) config.Antigravity.Enabled = false;
-                Save();
-                if (config.Antigravity.Enabled) AntigravityUsage.Refresh();
-                BeginInvoke(ShowTaskbar);
-            };
-            page.Controls.Add(antigravity);
-
-            if (settings.ShowAntigravity && !AntigravityUsage.Enabled)
-            {
-                page.Controls.Add(new Label
-                {
-                    Text = "⚠  The Antigravity strip is on the bar, but tracking is still switched "
-                         + "off under Antigravity usage.",
-                    AutoSize = true, MaximumSize = new Size(470, 0), ForeColor = Color.FromArgb(235, 185, 110),
-                    Font = Theme.Face(9f), Margin = new Padding(0, 2, 0, 4),
-                });
-
-                var setUpAg = Theme.Action("Set up Antigravity usage", primary: true);
-                setUpAg.AutoSize = true;
-                setUpAg.Click += (_, _) => BeginInvoke(() => GoTo("Antigravity usage"));
-                page.Controls.Add(setUpAg);
-            }
-
-            if (!AntigravityUsage.Enabled)
-                page.Controls.Add(Theme.Caption(
-                    "Drawn next to the Claude bars; reads from Google's Cloud Code API or the local Antigravity language server once enabled."));
-
             var remoteChats = Theme.Toggle("Show remote server chat status (Claude & Antigravity)", settings.ShowRemoteChats);
             remoteChats.CheckedChanged += (_, _) =>
             {
@@ -1046,8 +976,7 @@ public sealed class SettingsForm : Form
 
             if (!RemoteChatUsage.Enabled)
                 page.Controls.Add(Theme.Caption(
-                    "Grouped with the Claude & Antigravity usage bars; shows live chat counts, " +
-                    "chats needing interaction, and completed sessions per remote server."));
+                    "Shows live chat counts, chats needing interaction, and completed sessions per remote server."));
 
             var orchestra = Theme.Toggle("Show orchestrator status (once a feed answers)",
                                          settings.ShowOrchestra ?? geo.IsPrimary);
@@ -1096,7 +1025,7 @@ public sealed class SettingsForm : Form
 
             if (!BambuUsage.Enabled)
                 page.Controls.Add(Theme.Caption(
-                    "Drawn next to the AI usage bars; streams live print status from Bambu Cloud once enabled."));
+                    "Streams live print status from Bambu Cloud once enabled."));
 
             page.Controls.Add(new Label
             {
@@ -1119,13 +1048,11 @@ public sealed class SettingsForm : Form
                 "You can also drag the dividers on the taskbar to resize individual trackers (e.g. making " +
                 "Computer usage smaller), or double-click a divider to reset it. Drag a tracker itself " +
                 "along the bar to change the order they sit in. " +
-                "3 rows per column puts 5 Bambu printers or multiple server rows into 2 side-by-side " +
+                "3 rows per column puts multiple Bambu printers or server rows into side-by-side " +
                 "columns. Raising the bar's Thickness above 50 px also scales up tracker fonts and bars."));
 
             bool anyCustomWidths = barSettings.RemoteChatsWidth is not null
                 || barSettings.AntigravityChatsWidth is not null
-                || barSettings.UsageWidth is not null
-                || barSettings.AntigravityWidth is not null
                 || barSettings.BambuWidth is not null
                 || barSettings.MachineWidth is not null
                 || barSettings.OrchestraWidth is not null;
@@ -1139,8 +1066,6 @@ public sealed class SettingsForm : Form
                 {
                     barSettings.RemoteChatsWidth = null;
                     barSettings.AntigravityChatsWidth = null;
-                    barSettings.UsageWidth = null;
-                    barSettings.AntigravityWidth = null;
                     barSettings.BambuWidth = null;
                     barSettings.MachineWidth = null;
                     barSettings.OrchestraWidth = null;
@@ -1166,7 +1091,7 @@ public sealed class SettingsForm : Form
         }
     }
 
-    // ---- claude & antigravity usage ----------------------------------------
+    // ---- taskbar helpers ---------------------------------------------------
 
     /// <summary>
     /// Copies the Windows taskbar's pinned applications onto this bar, keeping anything already
@@ -1223,393 +1148,12 @@ public sealed class SettingsForm : Form
         }
     }
 
-    private void ShowClaude()
-    {
-        var claude = config.Claude;
-        var page = Page("Claude usage",
-            "Session and weekly limits from claude.ai, drawn into the status cluster of any bar " +
-            "that asks for them.");
-
-        page.Controls.Add(Theme.Caption(
-            "Adapted from claude-usage-widget by Niccolò Sabato (MIT). ScweenSpit is not affiliated " +
-            "with Anthropic; the figures are the ones claude.ai reports for your own account."));
-
-        var on = Theme.Toggle("Track claude.ai usage", claude.Enabled);
-        // Rebuilt after the event unwinds: Page() disposes this checkbox, and doing that
-        // inside its own handler leaves WinForms raising events on a dead control.
-        on.CheckedChanged += (_, _) =>
-        {
-            claude.Enabled = on.Checked;
-            SyncTrackerToBars(claude.Enabled, b => b.ShowUsage, (b, v) => b.ShowUsage = v);
-            Save();
-            if (claude.Enabled) ClaudeUsage.Refresh();
-            BeginInvoke(ShowClaude);
-        };
-        page.Controls.Add(on);
-
-        if (!claude.Enabled)
-        {
-            page.Controls.Add(Theme.Caption(
-                "While this is off, no credential is read and no request is ever made to Anthropic."));
-            return;
-        }
-
-        // ---- persistent login via Claude OAuth / Claude Code
-        bool haveClaudeCode = ClaudeUsage.HasClaudeCodeCredentials();
-        bool signedInOAuth = ClaudeUsage.HasSignedInOAuth;
-        string? oauthEmail = ClaudeUsage.SignedInEmail;
-
-        var useClaudeCode = Theme.Toggle("Use Claude OAuth / Claude Code login when available (recommended — auto-renews & never expires)",
-                                         claude.UseClaudeCode);
-        useClaudeCode.CheckedChanged += (_, _) =>
-        {
-            claude.UseClaudeCode = useClaudeCode.Checked;
-            Save();
-            ClaudeUsage.Refresh();
-            RemoteChatUsage.Refresh();
-            BeginInvoke(ShowClaude);
-        };
-        page.Controls.Add(useClaudeCode);
-
-        page.Controls.Add(new Label
-        {
-            Text = signedInOAuth && !string.IsNullOrWhiteSpace(oauthEmail)
-                ? $"● Signed in to Claude as {oauthEmail} (auto-renewing OAuth)"
-                : haveClaudeCode
-                    ? $"● Claude Code login detected at {ClaudeUsage.CredentialsPath} (auto-renewing OAuth)"
-                    : "○ Not signed in via Claude OAuth — click 'Sign in with Claude' below or paste a session key",
-            AutoSize = true, MaximumSize = new Size(470, 0),
-            ForeColor = (haveClaudeCode || signedInOAuth) && claude.UseClaudeCode ? Color.FromArgb(110, 210, 140) : Theme.Muted,
-            Font = Theme.Face(9f, FontStyle.Bold), Margin = new Padding(0, 2, 0, 4),
-        });
-
-        var oauthButtons = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, Margin = new Padding(0, 2, 0, 4) };
-        var signInClaude = Theme.Action(signedInOAuth || haveClaudeCode ? "Re-sign in with Claude" : "Sign in with Claude", primary: !(signedInOAuth || haveClaudeCode));
-        signInClaude.AutoSize = true;
-        signInClaude.Click += async (_, _) =>
-        {
-            signInClaude.Enabled = false;
-            Say("Finish signing in to Claude in your browser…");
-            try
-            {
-                var (ok, message) = await ClaudeUsage.SignInWithClaudeAsync();
-                Say(message, problem: !ok);
-                if (ok && !IsDisposed) BeginInvoke(ShowClaude);
-            }
-            finally
-            {
-                if (!signInClaude.IsDisposed) signInClaude.Enabled = true;
-            }
-        };
-        oauthButtons.Controls.Add(signInClaude);
-
-        if (signedInOAuth)
-        {
-            var signOutClaude = Theme.Action("Sign out OAuth");
-            signOutClaude.AutoSize = true;
-            signOutClaude.Click += (_, _) =>
-            {
-                ClaudeUsage.SignOutOAuth();
-                Say("Signed out of Claude OAuth.");
-                BeginInvoke(ShowClaude);
-            };
-            oauthButtons.Controls.Add(signOutClaude);
-        }
-        page.Controls.Add(oauthButtons);
-
-        page.Controls.Add(Theme.Caption(
-            "Signing in with Claude stores an OAuth refresh token encrypted to this Windows account (and " +
-            "syncs ~/.claude/.credentials.json) with full usage + remote session permissions, renewing it " +
-            "automatically so neither the usage tracker nor the remote chat tracker expires. If you also " +
-            "save a browser session key below, ScweenSpit keeps both as a fallback."));
-
-        // ---- the browser session key (primary if Claude Code is not installed, or fallback)
-        bool haveKey = !string.IsNullOrWhiteSpace(claude.SessionKey);
-        page.Controls.Add(Theme.Caption(
-            "Or sign in to claude.ai in your browser, press F12 and open Application ▸ Cookies ▸ " +
-            "https://claude.ai. Copy the value of the sessionKey row and paste it below. It starts " +
-            "with sk-ant-. ScweenSpit adopts rotated cookies automatically, though claude.ai still " +
-            "ends browser sessions after a few weeks."));
-
-        page.Controls.Add(Theme.Caption(
-            "That cookie is your whole claude.ai account, not just its usage figures. ScweenSpit " +
-            "encrypts it to this Windows account before it touches the config file, sends it only " +
-            "to claude.ai, and never writes it to the log."));
-
-        var key = new TextBox
-        {
-            Width = 430, UseSystemPasswordChar = true, BackColor = Theme.Raised, ForeColor = Theme.Text,
-            Font = Theme.Face(), BorderStyle = BorderStyle.FixedSingle, Margin = new Padding(0, 2, 0, 6),
-            PlaceholderText = haveKey ? "A key is stored — paste a new one to replace it" : "sk-ant-…",
-        };
-        Row(page, haveKey ? "Session key (stored)" : "Session key", key);
-
-        var keyButtons = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, Margin = new Padding(0, 0, 0, 4) };
-
-        var save = Theme.Action("Save key", primary: true);
-        save.Click += (_, _) =>
-        {
-            if (ClaudeUsage.SetKey(key.Text))
-            {
-                key.Clear();
-                BeginInvoke(ShowClaude);
-            }
-            else
-            {
-                Say("That does not look like a session key — it starts with sk-ant- and is a long "
-                  + "string. Copy the whole value of the sessionKey cookie.", problem: true);
-            }
-        };
-        keyButtons.Controls.Add(save);
-
-        if (haveKey)
-        {
-            var forget = Theme.Action("Forget key");
-            forget.Click += (_, _) =>
-            {
-                ClaudeUsage.SetKey(null);
-                BeginInvoke(ShowClaude);
-            };
-            keyButtons.Controls.Add(forget);
-        }
-
-        var check = Theme.Action("Check now");
-        check.Click += (_, _) => ClaudeUsage.Refresh();
-        keyButtons.Controls.Add(check);
-
-        page.Controls.Add(keyButtons);
-
-        // ---- what to show
-        var weekly = Theme.Toggle("Show the seven-day limit", claude.ShowWeekly);
-        weekly.CheckedChanged += (_, _) => { claude.ShowWeekly = weekly.Checked; Save(); ClaudeUsage.Refresh(); };
-        page.Controls.Add(weekly);
-
-        var model = Theme.Toggle("Show the weekly per-model limit", claude.ShowModel);
-        model.CheckedChanged += (_, _) => { claude.ShowModel = model.Checked; Save(); ClaudeUsage.Refresh(); };
-        page.Controls.Add(model);
-
-        var interval = Theme.Number(claude.RefreshSeconds, 30, 3600, 30);
-        interval.ValueChanged += (_, _) => { claude.RefreshSeconds = (int)interval.Value; Save(); };
-        Row(page, "Seconds between checks", interval);
-
-        // ---- one place to look when it is not working
-        var diagnosis = new TextBox
-        {
-            Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Visible = false,
-            Width = 460, Height = 120, BackColor = Theme.Raised, ForeColor = Theme.Muted,
-            Font = new Font(FontFamily.GenericMonospace, 8.5f), BorderStyle = BorderStyle.FixedSingle,
-            Margin = new Padding(0, 8, 0, 8),
-        };
-
-        var test = Theme.Action("Test connection");
-        test.AutoSize = true;
-        test.Click += async (_, _) =>
-        {
-            test.Enabled = false;
-            diagnosis.Visible = true;
-            diagnosis.Text = "Checking…";
-            try
-            {
-                // Off the UI thread: this makes real requests to claude.ai.
-                diagnosis.Text = await Task.Run(ClaudeUsage.SelfTest);
-            }
-            catch (Exception ex) { diagnosis.Text = ex.Message; }
-            finally { test.Enabled = true; }
-        };
-        page.Controls.Add(test);
-        page.Controls.Add(Theme.Caption(
-            "Walks the same path a refresh takes and says where it stops. Credentials are never "
-          + "included, so the result is safe to paste into a bug report."));
-        page.Controls.Add(diagnosis);
-
-        // ---- what it is currently reading
-        var state = new Label
-        {
-            AutoSize = true, ForeColor = Theme.Muted, Font = Theme.Face(9f),
-            MaximumSize = new Size(430, 0), Margin = new Padding(0, 12, 0, 8),
-        };
-        page.Controls.Add(state);
-
-        void Report() => state.Text = UsageStrip.Tip(ClaudeUsage.Current);
-        Report();
-
-        // The poll runs on its own thread, so the page watches rather than being told.
-        var watch = new System.Windows.Forms.Timer { Interval = 1500 };
-        watch.Tick += (_, _) => Report();
-        watch.Start();
-        page.Disposed += (_, _) => { watch.Stop(); watch.Dispose(); };
-
-        var open = Theme.Action("Open usage on claude.ai");
-        open.Width = 220;
-        open.Click += (_, _) => SystemStatus.Open(ClaudeUsage.UsagePage);
-        page.Controls.Add(open);
-
-        page.Controls.Add(Theme.Caption(
-            "Turn the bars on per display under Taskbar. Clicking the strip opens the same page."));
-    }
-
-    private void ShowAntigravity()
-    {
-        var antigravity = config.Antigravity;
-        var page = Page("Antigravity usage",
-            "Model quota limits from Antigravity, drawn right next to the Claude usage bars in the " +
-            "status cluster of any bar that asks for them.");
-
-        page.Controls.Add(Theme.Caption(
-            "Protocol adapted from AntigravityQuota by Henrik-3 and antigravity-usage by skainguyen1412 " +
-            "(MIT). Sign in with Google below so ScweenSpit can read your quotas directly from Google's " +
-            "Cloud Code API 24/7 — even when Antigravity is closed on Windows or running in WSL — or " +
-            "leave it unsigned-in to read only from the local language server while the IDE is open."));
-
-        var on = Theme.Toggle("Track Antigravity usage", antigravity.Enabled);
-        on.CheckedChanged += (_, _) =>
-        {
-            antigravity.Enabled = on.Checked;
-            SyncTrackerToBars(antigravity.Enabled, b => b.ShowAntigravity, (b, v) => b.ShowAntigravity = v);
-            Save();
-            if (antigravity.Enabled) AntigravityUsage.Refresh();
-            BeginInvoke(ShowAntigravity);
-        };
-        page.Controls.Add(on);
-
-        if (!antigravity.Enabled)
-        {
-            page.Controls.Add(Theme.Caption(
-                "While this is off, ScweenSpit never queries Google or looks for the local language server."));
-            return;
-        }
-
-        // ---- Google Cloud Code sign-in (works without Antigravity running locally)
-        bool signedIn = AntigravityUsage.HasSignedInAccount;
-        bool hasCliFile = AntigravityUsage.HasCliTokenFile();
-        string? email = AntigravityUsage.SignedInEmail;
-
-        page.Controls.Add(new Label
-        {
-            Text = signedIn
-                ? $"● Signed in to Google{(email is not null ? $" as {email}" : "")} — works without Antigravity open locally"
-                : hasCliFile
-                    ? $"● Antigravity CLI login detected at {AntigravityUsage.CliTokenPath}"
-                    : "○ Not signed in to Google — only works while Antigravity IDE is open on Windows",
-            AutoSize = true, MaximumSize = new Size(470, 0),
-            ForeColor = signedIn || hasCliFile ? Color.FromArgb(110, 210, 140) : Theme.Muted,
-            Font = Theme.Face(9f, FontStyle.Bold), Margin = new Padding(0, 6, 0, 4),
-        });
-
-        var authButtons = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, Margin = new Padding(0, 2, 0, 4) };
-
-        var signIn = Theme.Action(signedIn ? "Switch Google account" : "Sign in with Google", primary: !signedIn);
-        signIn.AutoSize = true;
-        signIn.Click += async (_, _) =>
-        {
-            signIn.Enabled = false;
-            Say("Finish signing in to Google in your browser…");
-            try
-            {
-                var (ok, message) = await AntigravityUsage.SignInWithGoogleAsync();
-                Say(message, problem: !ok);
-                if (ok && !IsDisposed) BeginInvoke(ShowAntigravity);
-            }
-            finally
-            {
-                if (!signIn.IsDisposed) signIn.Enabled = true;
-            }
-        };
-        authButtons.Controls.Add(signIn);
-
-        if (signedIn)
-        {
-            var signOut = Theme.Action("Sign out");
-            signOut.AutoSize = true;
-            signOut.Click += (_, _) =>
-            {
-                AntigravityUsage.SignOut();
-                Say("Signed out of Google.");
-                BeginInvoke(ShowAntigravity);
-            };
-            authButtons.Controls.Add(signOut);
-        }
-
-        page.Controls.Add(authButtons);
-        page.Controls.Add(Theme.Caption(
-            "Signing in stores a Google OAuth refresh token encrypted to this Windows account with " +
-            "DPAPI. Because refresh tokens do not expire on their own, the strip stays live without " +
-            "needing Antigravity open on this machine."));
-
-        var weekly = Theme.Toggle("Show the seven-day limit", antigravity.ShowWeekly);
-        weekly.CheckedChanged += (_, _) => { antigravity.ShowWeekly = weekly.Checked; Save(); AntigravityUsage.Refresh(); };
-        page.Controls.Add(weekly);
-
-        page.Controls.Add(Theme.Caption(
-            "Shows both Antigravity quota pools side-by-side under '✦ Antigravity Pro·Flash': your " +
-            "IDE production pool (IDE 5h / IDE 7d) and your CLI / Remote Control pool (CLI 5h / CLI 7d)."));
-
-        var interval = Theme.Number(antigravity.RefreshSeconds, 15, 3600, 15);
-        interval.ValueChanged += (_, _) => { antigravity.RefreshSeconds = (int)interval.Value; Save(); };
-        Row(page, "Seconds between checks", interval);
-
-        var actions = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, Margin = new Padding(0, 10, 0, 4) };
-
-        var check = Theme.Action("Check now", primary: signedIn);
-        check.AutoSize = true;
-        check.Click += (_, _) => AntigravityUsage.Refresh();
-        actions.Controls.Add(check);
-
-        var diagnosis = new TextBox
-        {
-            Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Visible = false,
-            Width = 460, Height = 130, BackColor = Theme.Raised, ForeColor = Theme.Muted,
-            Font = new Font(FontFamily.GenericMonospace, 8.5f), BorderStyle = BorderStyle.FixedSingle,
-            Margin = new Padding(0, 8, 0, 8),
-        };
-
-        var test = Theme.Action("Test connection");
-        test.AutoSize = true;
-        test.Click += async (_, _) =>
-        {
-            test.Enabled = false;
-            diagnosis.Visible = true;
-            diagnosis.Text = "Checking Antigravity connection…";
-            try
-            {
-                diagnosis.Text = await Task.Run(AntigravityUsage.SelfTest);
-            }
-            catch (Exception ex) { diagnosis.Text = ex.Message; }
-            finally { test.Enabled = true; }
-        };
-        actions.Controls.Add(test);
-        page.Controls.Add(actions);
-
-        page.Controls.Add(Theme.Caption(
-            "Tests Google Cloud Code API (if signed in) and the local language_server process, and " +
-            "reports what it found without including any OAuth or CSRF token."));
-        page.Controls.Add(diagnosis);
-
-        var state = new Label
-        {
-            AutoSize = true, ForeColor = Theme.Muted, Font = Theme.Face(9f),
-            MaximumSize = new Size(460, 0), Margin = new Padding(0, 12, 0, 8),
-        };
-        page.Controls.Add(state);
-
-        void Report() => state.Text = UsageStrip.AntigravityTip(AntigravityUsage.Current);
-        Report();
-
-        var watch = new System.Windows.Forms.Timer { Interval = 1500 };
-        watch.Tick += (_, _) => Report();
-        watch.Start();
-        page.Disposed += (_, _) => { watch.Stop(); watch.Dispose(); };
-
-        page.Controls.Add(Theme.Caption(
-            "Turn the bars on per display under Taskbar ▸ Show Antigravity usage bars."));
-    }
-
     private void ShowBambu()
     {
         var bambu = config.Bambu;
         var page = Page("Bambu printers",
             "Live status of your Bambu Lab printers from Bambu Cloud, drawn as a stack of rows " +
-            "right next to your AI session monitors on any bar that asks for them.");
+            "in the status cluster of any bar that asks for them.");
 
         page.Controls.Add(Theme.Caption(
             "Connects to Bambu Cloud (api.bambulab.com + MQTT over TLS) to discover your bound " +
@@ -2059,51 +1603,32 @@ public sealed class SettingsForm : Form
         }
 
         page.Controls.Add(Theme.Caption(
-            "Reuses your signed-in Claude OAuth / Claude Code credentials (or claude.ai session key) " +
-            "and Google Cloud Code OAuth token. You can also sign in or refresh either account directly below:"));
+            "Reads local CLI credentials (read-only) from ~/.claude/.credentials.json and " +
+            "~/.gemini/antigravity-cli/antigravity-oauth-token. ScweenSpit never writes, copies, or " +
+            "refreshes those files — sign in through each CLI on this machine to keep tokens current."));
 
-        var authRow = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, Margin = new Padding(0, 2, 0, 6) };
+        bool claudeSignedIn = RemoteChatUsage.HasLocalClaudeCredentials();
+        bool agSignedIn = RemoteChatUsage.HasLocalAntigravityCredentials();
 
-        bool claudeSignedIn = ClaudeUsage.HasSignedInOAuth || ClaudeUsage.HasClaudeCodeCredentials() || ClaudeUsage.HasStoredSessionKey;
-        var signInClaudeBtn = Theme.Action(claudeSignedIn ? "Re-sign in with Claude" : "Sign in with Claude", primary: !claudeSignedIn);
-        signInClaudeBtn.AutoSize = true;
-        signInClaudeBtn.Click += async (_, _) =>
+        page.Controls.Add(new Label
         {
-            signInClaudeBtn.Enabled = false;
-            Say("Finish signing in to Claude in your browser…");
-            try
-            {
-                var (ok, message) = await ClaudeUsage.SignInWithClaudeAsync();
-                Say(message, problem: !ok);
-                if (ok && !IsDisposed) BeginInvoke(ShowRemoteChats);
-            }
-            finally
-            {
-                if (!signInClaudeBtn.IsDisposed) signInClaudeBtn.Enabled = true;
-            }
-        };
-        authRow.Controls.Add(signInClaudeBtn);
+            Text = claudeSignedIn
+                ? "● Claude Code CLI credentials found (read-only)"
+                : "○ Claude Code CLI not signed in on this machine (~/.claude/.credentials.json missing or expired)",
+            AutoSize = true, MaximumSize = new Size(470, 0),
+            ForeColor = claudeSignedIn ? Color.FromArgb(110, 210, 140) : Theme.Muted,
+            Font = Theme.Face(9f, FontStyle.Bold), Margin = new Padding(0, 2, 0, 2),
+        });
 
-        bool agSignedIn = AntigravityUsage.HasSignedInAccount || AntigravityUsage.HasCliTokenFile();
-        var signInAgBtn = Theme.Action(agSignedIn ? "Re-sign in with Google (Antigravity)" : "Sign in with Google (Antigravity)", primary: !agSignedIn);
-        signInAgBtn.AutoSize = true;
-        signInAgBtn.Click += async (_, _) =>
+        page.Controls.Add(new Label
         {
-            signInAgBtn.Enabled = false;
-            Say("Finish signing in to Google in your browser…");
-            try
-            {
-                var (ok, message) = await AntigravityUsage.SignInWithGoogleAsync();
-                Say(message, problem: !ok);
-                if (ok && !IsDisposed) BeginInvoke(ShowRemoteChats);
-            }
-            finally
-            {
-                if (!signInAgBtn.IsDisposed) signInAgBtn.Enabled = true;
-            }
-        };
-        authRow.Controls.Add(signInAgBtn);
-        page.Controls.Add(authRow);
+            Text = agSignedIn
+                ? "● Antigravity CLI credentials found (read-only)"
+                : "○ Antigravity CLI not signed in on this machine (~/.gemini/antigravity-cli/antigravity-oauth-token missing or expired)",
+            AutoSize = true, MaximumSize = new Size(470, 0),
+            ForeColor = agSignedIn ? Color.FromArgb(110, 210, 140) : Theme.Muted,
+            Font = Theme.Face(9f, FontStyle.Bold), Margin = new Padding(0, 2, 0, 6),
+        });
 
         // ---- Server × service row order & custom labels ---------------------
         page.Controls.Add(new Label
@@ -2301,7 +1826,7 @@ public sealed class SettingsForm : Form
 
         page.Controls.Add(Theme.Caption(
             "Lists discovered remote bridges/instances and every live session on each server without " +
-            "exposing any OAuth token or session key."));
+            "exposing any OAuth token."));
         page.Controls.Add(diagnosis);
 
         var state = new Label

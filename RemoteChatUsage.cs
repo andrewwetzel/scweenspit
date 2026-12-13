@@ -87,6 +87,15 @@ public static class RemoteChatUsage
     public static string ClaudeGlobalConfigPath { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude.json");
 
+    /// <summary>Where Claude Code CLI stores its OAuth credentials on disk (read-only).</summary>
+    public static string ClaudeCredentialsPath { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", ".credentials.json");
+
+    /// <summary>Where Antigravity CLI stores its OAuth token file on disk (read-only).</summary>
+    public static string AntigravityTokenPath { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        ".gemini", "antigravity-cli", "antigravity-oauth-token");
+
     private static readonly HttpClient http = new(new HttpClientHandler
     {
         UseCookies = false,
@@ -170,8 +179,6 @@ public static class RemoteChatUsage
     private static bool hasCompletedInitialSync;
     private const int AttentionGlowDurationMs = 2600;
     private static readonly TimeSpan PostTurnWaitingWindow = TimeSpan.FromMinutes(5);
-    private static readonly TimeSpan StripDoneWindow = TimeSpan.FromMinutes(15);
-    private static readonly HashSet<string> openedChatIds = new(StringComparer.Ordinal);
     private static int? lastSettledWaitingCount;
     private static int? lastClaudeWaitingCount;
     private static int? lastAgWaitingCount;
@@ -220,6 +227,12 @@ public static class RemoteChatUsage
 
     /// <summary>True when remote server chat tracking is switched on.</summary>
     public static bool Enabled => enabled;
+
+    /// <summary>True when a readable, non-expired Claude Code CLI token exists on this machine.</summary>
+    public static bool HasLocalClaudeCredentials() => ReadLocalClaudeAccessToken(out _) is not null;
+
+    /// <summary>True when a readable, non-expired Antigravity CLI token exists on this machine.</summary>
+    public static bool HasLocalAntigravityCredentials() => ReadLocalAntigravityAccessToken(out _) is not null;
 
     /// <summary>Number of enabled server × service rows configured for display on the bar.</summary>
     public static int ConfiguredRowCount
@@ -371,12 +384,6 @@ public static class RemoteChatUsage
     /// </summary>
     public static void OpenChat(RemoteChatItem chat)
     {
-        lock (gate)
-        {
-            if (openedChatIds.Add(chat.Id))
-                RebuildCurrentReadingLocked();
-        }
-
         if (chat.Service == RemoteChatService.Claude)
         {
             SystemStatus.Open(!string.IsNullOrWhiteSpace(chat.WebUrl) ? chat.WebUrl : ClaudeCodeWebUrl);
@@ -385,49 +392,6 @@ public static class RemoteChatUsage
 
         if (!TryRaiseAntigravityWindow())
             SystemStatus.Open(AntigravityWebUrl);
-    }
-
-    /// <summary>
-    /// True when <paramref name="chat"/> should appear as a live circle on the taskbar strip itself:
-    /// Waiting (!), Running (r), or a newly finished/unread Done (✓) chat within the ~15m strip window.
-    /// Older or already-opened Done chats move out of the strip and stay in the click menu.
-    /// </summary>
-    public static bool ShouldShowChatOnStrip(RemoteChatItem chat)
-    {
-        if (chat.State != RemoteChatState.Done)
-            return true;
-
-        if (!chat.Unread && chat.Service == RemoteChatService.Antigravity)
-            return false;
-
-        lock (gate)
-        {
-            if (openedChatIds.Contains(chat.Id))
-                return false;
-        }
-
-        var age = DateTimeOffset.UtcNow - chat.LastUpdated;
-        return age <= StripDoneWindow;
-    }
-
-    /// <summary>
-    /// Returns all chats for <paramref name="service"/> that should be drawn as circles in the usage
-    /// strip header, ordered by Waiting, then Running, then recent Done.
-    /// </summary>
-    public static List<RemoteChatItem> GetStripChatsForService(
-        RemoteChatService service,
-        RemoteChatsReading? reading = null)
-    {
-        var r = reading ?? current;
-        if (r is null || !enabled) return [];
-
-        return r.Rows
-            .Where(row => row.Service == service)
-            .SelectMany(row => row.Chats)
-            .Where(ShouldShowChatOnStrip)
-            .OrderBy(c => c.State)
-            .ThenByDescending(c => c.LastUpdated)
-            .ToList();
     }
 
     public static void OpenService(RemoteChatService service)
@@ -591,7 +555,7 @@ public static class RemoteChatUsage
         lastNeedsAuth = bothNeedAuth && liveByRowId.Count == 0;
         if (bothNeedAuth && liveByRowId.Count == 0)
         {
-            lastError = "Sign in under Claude usage or Antigravity usage";
+            lastError = "Sign in to Claude Code CLI or Antigravity CLI on this machine";
         }
         else if (liveByRowId.Count == 0)
         {
@@ -607,11 +571,7 @@ public static class RemoteChatUsage
         {
             lastError = $"Claude: {claudeRes.Error}";
         }
-        else if (claudeRes?.Error is not null && !hasClaudeBuckets && ClaudeUsage.Enabled)
-        {
-            lastError = $"Claude: {claudeRes.Error}";
-        }
-        else if (agRes?.Error is not null && !hasAgBuckets && AntigravityUsage.Enabled)
+        else if (agRes?.Error is not null && !hasAgBuckets && !agRes.NeedsAuth)
         {
             lastError = $"Antigravity: {agRes.Error}";
         }
@@ -822,6 +782,99 @@ public static class RemoteChatUsage
         return true;
     }
 
+    // ---- Read-only local CLI token readers ---------------------------------
+
+    private static string? ReadLocalClaudeAccessToken(out string? problem)
+    {
+        problem = null;
+        try
+        {
+            if (!File.Exists(ClaudeCredentialsPath))
+            {
+                problem = "Sign in to Claude Code CLI on this machine";
+                return null;
+            }
+
+            using var doc = JsonDocument.Parse(File.ReadAllText(ClaudeCredentialsPath));
+            if (!doc.RootElement.TryGetProperty("claudeAiOauth", out var oauth)
+                || oauth.ValueKind != JsonValueKind.Object)
+            {
+                problem = "Claude Code CLI credentials are unreadable — sign in to Claude Code CLI on this machine";
+                return null;
+            }
+
+            var token = Text(oauth, "accessToken")?.Trim();
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                problem = "Claude Code CLI credentials are missing a token — sign in to Claude Code CLI on this machine";
+                return null;
+            }
+
+            if (oauth.TryGetProperty("expiresAt", out var expEl)
+                && expEl.ValueKind == JsonValueKind.Number
+                && expEl.TryGetDouble(out double expMs)
+                && expMs > 0
+                && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() >= (long)expMs)
+            {
+                problem = "Claude Code CLI token expired — sign in to Claude Code CLI on this machine";
+                return null;
+            }
+
+            return token;
+        }
+        catch
+        {
+            problem = "Claude Code CLI credentials are unreadable — sign in to Claude Code CLI on this machine";
+            return null;
+        }
+    }
+
+    private static string? ReadLocalAntigravityAccessToken(out string? problem)
+    {
+        problem = null;
+        try
+        {
+            if (!File.Exists(AntigravityTokenPath))
+            {
+                problem = "Sign in to Antigravity CLI on this machine";
+                return null;
+            }
+
+            using var doc = JsonDocument.Parse(File.ReadAllText(AntigravityTokenPath));
+            var root = doc.RootElement;
+            var tokenObj = root.TryGetProperty("token", out var nested) && nested.ValueKind == JsonValueKind.Object
+                ? nested : root;
+
+            var token = Text(tokenObj, "access_token")?.Trim();
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                problem = "Antigravity CLI credentials are unreadable — sign in to Antigravity CLI on this machine";
+                return null;
+            }
+
+            if (ParseIso(Text(tokenObj, "expiry")) is { } expiry && DateTimeOffset.UtcNow >= expiry)
+            {
+                problem = "Antigravity CLI token expired — sign in to Antigravity CLI on this machine";
+                return null;
+            }
+
+            return token;
+        }
+        catch
+        {
+            problem = "Antigravity CLI credentials are unreadable — sign in to Antigravity CLI on this machine";
+            return null;
+        }
+    }
+
+    private static bool IsAuthRejection(int status, string? body)
+    {
+        if (status == 401) return true;
+        if (status != 403) return false;
+        var trimmed = (body ?? "").TrimStart();
+        return trimmed.StartsWith('{') && trimmed.Contains("\"error\"", StringComparison.Ordinal);
+    }
+
     // ---- Claude Code Remote Control polling --------------------------------
 
     private sealed record PollServiceResult(
@@ -837,11 +890,9 @@ public static class RemoteChatUsage
         var buckets = new Dictionary<string, ServerBucket>(StringComparer.OrdinalIgnoreCase);
         var diag = new List<string>();
 
-        bool allowOAuth = ClaudeUsage.UseClaudeCodeEnabled || ClaudeUsage.HasSignedInOAuth;
-        string? oauthToken = allowOAuth
-            ? ClaudeUsage.ReadClaudeCodeToken(out _, forceRefresh: false, requireSessionsScope: true)
-            : null;
-        bool hasSessionKey = ClaudeUsage.HasStoredSessionKey;
+        string? oauthToken = ReadLocalClaudeAccessToken(out var tokenProblem);
+        if (string.IsNullOrWhiteSpace(oauthToken))
+            return new PollServiceResult(buckets, tokenProblem ?? "Sign in to Claude Code CLI on this machine", NeedsAuth: true, "local CLI token unavailable");
 
         string? orgUuid = ResolveClaudeOrgUuid(oauthToken);
 
@@ -855,91 +906,36 @@ public static class RemoteChatUsage
         if (canUseCachedEnvs)
             envsReply = (200, cachedClaudeEnvsBody!);
 
-        // 1. Try OAuth token (from ~/.claude/.credentials.json or ScweenSpit's 1-click Claude sign-in).
-        //    On regular 2s polls where environments were fetched within the last 15s, only fetch
-        //    `/v1/code/sessions?limit=50` (~200ms). When both are needed, fetch them in parallel.
-        if (!string.IsNullOrWhiteSpace(oauthToken))
+        // Read-only OAuth token from ~/.claude/.credentials.json. On regular 2s polls where
+        // environments were fetched within the last 15s, only fetch `/v1/code/sessions?limit=50`.
+        if (envsReply is null)
         {
-            if (envsReply is null)
-            {
-                var envTask = Task.Run(() => GetAnthropicOAuth("/v1/environment_providers?limit=100", oauthToken, orgUuid));
-                var sessTask = Task.Run(() => GetAnthropicOAuth("/v1/code/sessions?limit=50", oauthToken, orgUuid));
-                Task.WhenAll(envTask, sessTask).GetAwaiter().GetResult();
-                envsReply = envTask.Result;
-                sessionsReply = sessTask.Result;
-            }
-            else
-            {
-                sessionsReply = GetAnthropicOAuth("/v1/code/sessions?limit=50", oauthToken, orgUuid);
-            }
-
-            if (envsReply is { Status: 401 or 403 } || sessionsReply is { Status: 401 or 403 })
-            {
-                var refreshed = ClaudeUsage.ReadClaudeCodeToken(out _, forceRefresh: true, requireSessionsScope: true);
-                if (!string.IsNullOrWhiteSpace(refreshed) && refreshed != oauthToken)
-                {
-                    oauthToken = refreshed;
-                    orgUuid = ResolveClaudeOrgUuid(oauthToken) ?? orgUuid;
-                    if (envsReply is not { Status: >= 200 and < 300 })
-                        envsReply = GetAnthropicOAuth("/v1/environment_providers?limit=100", oauthToken, orgUuid);
-                    if (sessionsReply is not { Status: >= 200 and < 300 })
-                        sessionsReply = GetAnthropicOAuth("/v1/code/sessions?limit=50", oauthToken, orgUuid);
-                }
-            }
-
-            if (envsReply is not { Status: >= 200 and < 300 })
-            {
-                var v1Envs = GetAnthropicOAuth("/v1/environments?limit=100", oauthToken, orgUuid);
-                if (v1Envs is { Status: >= 200 and < 300 } || envsReply is null)
-                    envsReply = v1Envs;
-            }
-
-            if (sessionsReply is not { Status: >= 200 and < 300 })
-            {
-                var v1Sessions = GetAnthropicOAuth("/v1/sessions?limit=50", oauthToken, orgUuid);
-                if (v1Sessions is { Status: >= 200 and < 300 } || sessionsReply is null)
-                    sessionsReply = v1Sessions;
-            }
-
-            diag.Add($"OAuth: envs={envsReply?.Status.ToString() ?? "unreachable"}, sessions={sessionsReply?.Status.ToString() ?? "unreachable"}");
+            var envTask = Task.Run(() => GetAnthropicOAuth("/v1/environment_providers?limit=100", oauthToken, orgUuid));
+            var sessTask = Task.Run(() => GetAnthropicOAuth("/v1/code/sessions?limit=50", oauthToken, orgUuid));
+            Task.WhenAll(envTask, sessTask).GetAwaiter().GetResult();
+            envsReply = envTask.Result;
+            sessionsReply = sessTask.Result;
+        }
+        else
+        {
+            sessionsReply = GetAnthropicOAuth("/v1/code/sessions?limit=50", oauthToken, orgUuid);
         }
 
-        // 2. Fall back to the stored browser sessionKey cookie whenever OAuth was unavailable or did not
-        //    return 2xx.
-        if (hasSessionKey &&
-            (envsReply is not { Status: >= 200 and < 300 } || sessionsReply is not { Status: >= 200 and < 300 }))
+        if (envsReply is not { Status: >= 200 and < 300 })
         {
-            if (envsReply is not { Status: >= 200 and < 300 })
-            {
-                var keyEnvs = ClaudeUsage.GetWithStoredSessionKey("/v1/environment_providers?limit=100", orgUuid);
-                if (keyEnvs is not { Status: >= 200 and < 300 })
-                {
-                    var altKeyEnvs = ClaudeUsage.GetWithStoredSessionKey("/v1/environments?limit=100", orgUuid);
-                    if (altKeyEnvs is { Status: >= 200 and < 300 } || keyEnvs is null)
-                        keyEnvs = altKeyEnvs;
-                }
-                if (keyEnvs is not null && (envsReply is null || keyEnvs.Value.Status < 400))
-                    envsReply = keyEnvs;
-            }
-
-            if (sessionsReply is not { Status: >= 200 and < 300 })
-            {
-                var keySessions = ClaudeUsage.GetWithStoredSessionKey("/v1/code/sessions?limit=50", orgUuid);
-                if (keySessions is not { Status: >= 200 and < 300 })
-                {
-                    var altKeySessions = ClaudeUsage.GetWithStoredSessionKey("/v1/sessions?limit=50", orgUuid);
-                    if (altKeySessions is { Status: >= 200 and < 300 } || keySessions is null)
-                        keySessions = altKeySessions;
-                }
-                if (keySessions is not null && (sessionsReply is null || keySessions.Value.Status < 400))
-                    sessionsReply = keySessions;
-            }
-
-            diag.Add($"SessionKey fallback: envs={envsReply?.Status.ToString() ?? "unreachable"}, sessions={sessionsReply?.Status.ToString() ?? "unreachable"}");
+            var v1Envs = GetAnthropicOAuth("/v1/environments?limit=100", oauthToken, orgUuid);
+            if (v1Envs is { Status: >= 200 and < 300 } || envsReply is null)
+                envsReply = v1Envs;
         }
 
-        if (string.IsNullOrWhiteSpace(oauthToken) && !hasSessionKey)
-            return new PollServiceResult(buckets, "No Claude login configured", NeedsAuth: true, string.Join(" | ", diag));
+        if (sessionsReply is not { Status: >= 200 and < 300 })
+        {
+            var v1Sessions = GetAnthropicOAuth("/v1/sessions?limit=50", oauthToken, orgUuid);
+            if (v1Sessions is { Status: >= 200 and < 300 } || sessionsReply is null)
+                sessionsReply = v1Sessions;
+        }
+
+        diag.Add($"Local CLI OAuth: envs={envsReply?.Status.ToString() ?? "unreachable"}, sessions={sessionsReply?.Status.ToString() ?? "unreachable"}");
 
         if (sessionsReply is null && envsReply is null)
             return new PollServiceResult(buckets, "api.anthropic.com unreachable", NeedsAuth: false, string.Join(" | ", diag));
@@ -956,8 +952,8 @@ public static class RemoteChatUsage
 
         if (!envsOk && !sessionsOk)
         {
-            bool envsAuthRefused = envsReply is { } er && ClaudeUsage.IsAuthRejection(er.Status, er.Body);
-            bool sessionsAuthRefused = sessionsReply is { } sr && ClaudeUsage.IsAuthRejection(sr.Status, sr.Body);
+            bool envsAuthRefused = envsReply is { } er && IsAuthRejection(er.Status, er.Body);
+            bool sessionsAuthRefused = sessionsReply is { } sr && IsAuthRejection(sr.Status, sr.Body);
 
             if (envsAuthRefused || sessionsAuthRefused)
             {
@@ -967,13 +963,13 @@ public static class RemoteChatUsage
                      || combinedBody.Contains("permission", StringComparison.OrdinalIgnoreCase));
 
                 string msg = isScopeErr
-                    ? "Claude login needs sessions permission — click 'Sign in with Claude' in Settings"
-                    : "Claude login expired — click 'Sign in with Claude' in Settings";
+                    ? "Claude Code CLI login needs sessions permission — sign in to Claude Code CLI on this machine"
+                    : "Claude Code CLI token expired — sign in to Claude Code CLI on this machine";
                 return new PollServiceResult(buckets, msg, NeedsAuth: true, string.Join(" | ", diag));
             }
 
             if (envsReply?.Status == 403 || sessionsReply?.Status == 403)
-                return new PollServiceResult(buckets, "claude.ai challenged the request", NeedsAuth: false, string.Join(" | ", diag));
+                return new PollServiceResult(buckets, "api.anthropic.com refused the request", NeedsAuth: false, string.Join(" | ", diag));
 
             int errCode = sessionsReply?.Status ?? envsReply?.Status ?? 0;
             return new PollServiceResult(buckets, $"Claude remote HTTP {errCode}", NeedsAuth: false, string.Join(" | ", diag));
@@ -991,9 +987,7 @@ public static class RemoteChatUsage
             // environment_id, refresh `/v1/environment_providers` once so it maps to its server name.
             if (canUseCachedEnvs && HasUnmappedConnectedSessionEnv(sessionsReply!.Value.Body, envById))
             {
-                var freshEnvs = !string.IsNullOrWhiteSpace(oauthToken)
-                    ? GetAnthropicOAuth("/v1/environment_providers?limit=100", oauthToken, orgUuid)
-                    : ClaudeUsage.GetWithStoredSessionKey("/v1/environment_providers?limit=100", orgUuid);
+                var freshEnvs = GetAnthropicOAuth("/v1/environment_providers?limit=100", oauthToken, orgUuid);
                 if (freshEnvs is { Status: >= 200 and < 300 })
                 {
                     cachedClaudeEnvsBody = freshEnvs.Value.Body;
@@ -1578,12 +1572,6 @@ public static class RemoteChatUsage
 
     private static string? ResolveClaudeOrgUuid(string? oauthToken)
     {
-        if (ClaudeUsage.GetConfiguredOrgId() is { Length: > 0 } configuredOrg)
-        {
-            cachedClaudeOrgUuid = configuredOrg;
-            return configuredOrg;
-        }
-
         try
         {
             if (File.Exists(ClaudeGlobalConfigPath))
@@ -1667,9 +1655,9 @@ public static class RemoteChatUsage
     {
         var buckets = new Dictionary<string, ServerBucket>(StringComparer.OrdinalIgnoreCase);
 
-        var accessToken = AntigravityUsage.GetValidAccessToken(forceRefresh: false);
+        var accessToken = ReadLocalAntigravityAccessToken(out var tokenProblem);
         if (string.IsNullOrWhiteSpace(accessToken))
-            return new PollServiceResult(buckets, "No Google login configured for Antigravity", NeedsAuth: true);
+            return new PollServiceResult(buckets, tokenProblem ?? "Sign in to Antigravity CLI on this machine", NeedsAuth: true);
 
         List<AntigravityInstance> instances;
         bool needInstanceListFetch;
@@ -1684,12 +1672,6 @@ public static class RemoteChatUsage
         if (needInstanceListFetch)
         {
             var listReply = GetCloudCode(accessToken, ListInstancesPath);
-            if (listReply is { Status: 401 })
-            {
-                accessToken = AntigravityUsage.GetValidAccessToken(forceRefresh: true);
-                if (!string.IsNullOrWhiteSpace(accessToken))
-                    listReply = GetCloudCode(accessToken, ListInstancesPath);
-            }
 
             if (listReply is null)
             {
@@ -1698,7 +1680,7 @@ public static class RemoteChatUsage
             }
             else if (listReply.Value.Status is 401 or 403)
             {
-                return new PollServiceResult(buckets, "Google login for Antigravity expired", NeedsAuth: true);
+                return new PollServiceResult(buckets, "Antigravity CLI token expired — sign in to Antigravity CLI on this machine", NeedsAuth: true);
             }
             else if (listReply.Value.Status != 200)
             {
@@ -1832,10 +1814,10 @@ public static class RemoteChatUsage
             {
                 try
                 {
-                    var accessToken = AntigravityUsage.GetValidAccessToken(forceRefresh: false);
+                    var accessToken = ReadLocalAntigravityAccessToken(out _);
                     if (string.IsNullOrWhiteSpace(accessToken))
                     {
-                        await Task.Delay(TimeSpan.FromSeconds(3), ct);
+                        await Task.Delay(TimeSpan.FromSeconds(5), ct);
                         continue;
                     }
 
@@ -1863,8 +1845,7 @@ public static class RemoteChatUsage
                     using var resp = await streamHttp.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
                     if (resp.StatusCode == HttpStatusCode.Unauthorized)
                     {
-                        AntigravityUsage.GetValidAccessToken(forceRefresh: true);
-                        await Task.Delay(TimeSpan.FromSeconds(1), ct);
+                        await Task.Delay(TimeSpan.FromSeconds(10), ct);
                         continue;
                     }
 
@@ -2321,7 +2302,7 @@ public static class RemoteChatUsage
 
     /// <summary>
     /// Walks both the Claude Code Remote Control and Antigravity Remote Control APIs and reports
-    /// every discovered server and live chat state. Never includes any OAuth token or session key.
+    /// every discovered server and live chat state. Never includes any OAuth token.
     /// </summary>
     public static string SelfTest()
     {

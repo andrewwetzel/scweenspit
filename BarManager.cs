@@ -10,8 +10,7 @@ namespace ScweenSpit;
 public sealed class BarManager : IDisposable
 {
     private readonly record struct Applied(string Edge, int Thickness, bool ThisDisplayOnly,
-                                           bool IconsOnly, bool ShowStatus, bool ShowUsage,
-                                           bool ShowAntigravity, bool ShowBambu, bool ShowRemoteChats,
+                                           bool IconsOnly, bool ShowStatus, bool ShowBambu, bool ShowRemoteChats,
                                            bool ExpandTrackers, int TrackerScale, int TrackerMaxRows,
                                            int? Zone, bool Floating,
                                            int FloatMargin, int SideGap, int EdgeGap,
@@ -87,8 +86,7 @@ public sealed class BarManager : IDisposable
             if (!monitors.TryGetValue(device, out var monitor)) continue;
 
             var wanted = new Applied(settings.Edge, settings.Thickness, settings.ThisDisplayOnly,
-                                     settings.IconsOnly, settings.ShowStatus, settings.ShowUsage,
-                                     settings.ShowAntigravity, settings.ShowBambu, settings.ShowRemoteChats,
+                                     settings.IconsOnly, settings.ShowStatus, settings.ShowBambu, settings.ShowRemoteChats,
                                      settings.ExpandTrackers, settings.TrackerScale, settings.TrackerMaxRows,
                                      settings.Zone, settings.Floating,
                                      settings.FloatMargin, settings.SideGap, settings.EdgeGap,

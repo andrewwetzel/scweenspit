@@ -434,20 +434,8 @@ would read as a broken program rather than a useful one.
 
 The Start glyph is drawn into the same box an application icon gets, at the same size, so the row
 reads as one row — a couple of pixels out of line is invisible anywhere else on a bar and obvious
-here. Beside the clock, the status cluster can carry two stacks of labelled bars. **Claude usage** is the
-limits from claude.ai — Session, Weekly, and the per-model one — each named, because three tracks
-and three percentages cannot say which limit is which, and the one that matters is usually not the
-fullest. **This machine's load** is the processor, memory, and how full the system drive is.
-
-A poll that comes back wrong retries in seconds rather than waiting out the interval, backing off to
-it over a few attempts. Coming out of sleep or on to a different network fails once and then works,
-and waiting three minutes to discover that leaves a wrong answer on screen for three minutes — so it
-also asks for a fresh reading when the machine resumes or the network changes.
-
-A single refusal is not called an expired key. The same 401 comes back from a connection that has
-not finished coming up, and announcing an expiry over that sends people to re-paste a key that was
-never wrong. It takes two in a row, seconds apart, and anything asked for explicitly starts that
-count again.
+here. Beside the clock, the status cluster can carry **this machine's load** — the processor,
+memory, and how full the system drive is.
 
 Processor time is the awkward one: Windows reports totals since boot, so a rate only exists as the
 difference between two readings, and how often it is taken decides what the number means. It is
@@ -505,14 +493,7 @@ runs, so it shows its initial on a disc until then.
 Windows still animates a minimised window towards where its button would have been — a corner with
 nothing in it — which reads as a glitch. It is a system setting, so it is restored on exit.
 
-**Show Claude usage bars** puts the claude.ai usage strip at the near end of the status cluster, a
-row per limit with its own figure beside it — one headline percentage cannot say which limit it
-belongs to, and bars without numbers cannot say how full they are. It
-appears as soon as you tick it, showing an empty track until usage tracking is switched on and a
-session key is saved under Settings → Claude usage — hiding it until then made the toggle look
-broken. Clicking it goes to the settings page while it is unconfigured, and to claude.ai once it is.
-
-The tracker strips — usage, remote chats, orchestrator, printers, this machine — can be **dragged
+The tracker strips — remote chats, orchestrator, printers, this machine — can be **dragged
 along the bar into any order**: press on one and move, and the others make room as it goes; let go
 and the order is kept for that bar. A press that does not move is still a click. Dragging the
 divider at a strip's edge resizes it instead. Right-click a divider, or use Settings → Taskbar, to
@@ -550,35 +531,6 @@ in a moat of unused pixels.
 Growing a bar takes room from its zone, and windows already sitting there do not move on their own,
 so ScweenSpit re-places the ones the bar would cover. It waits until you stop adjusting first — a
 thickness spinner fires on every step, and re-placing everything on each one is unpleasant to watch.
-
-### Claude usage in the bar
-
-The status cluster can carry your **claude.ai usage limits**: the session (5-hour) limit, the weekly
-one, and the weekly per-model limit, drawn as three thin bars with the session percentage above them.
-Each bar is coloured by its own consumption — blue, amber past half, red past 85% — so three of them
-read at a glance without a legend. Hovering gives the figures and when each one resets; clicking
-opens the usage page on claude.ai.
-
-Set the account up under **Claude usage**, then switch the bars on per display under **Taskbar** —
-on a multi-monitor desk the same strip repeated on every bar is noise rather than information.
-
-It needs your claude.ai **session cookie**, which you copy out of the browser: sign in to claude.ai,
-press F12, and take the value of the `sessionKey` row under Application ▸ Cookies. It expires every
-few weeks, so this needs redoing occasionally — the strip says `key` when it does.
-
-That cookie is your whole claude.ai account, not just its usage figures, so it is treated as a
-credential rather than as a setting: **DPAPI-encrypted to your Windows account before it reaches
-`config.json`**, never written to the log, and passed to the curl fallback on stdin rather than in a
-command line other processes can read. Copying `config.json` to another machine leaves the key
-behind, unreadable.
-
-Nothing is requested while the feature is off. With it on, ScweenSpit polls claude.ai every three
-minutes by default — the figures move slowly and it is somebody else's server. claude.ai rotates the
-session cookie from time to time and the replacement is stored automatically; without that, a key
-that was working quietly stops.
-
-This is adapted from [claude-usage-widget](https://github.com/niccolo-sabato/claude-usage-widget) by
-Niccolò Sabato, under the MIT licence — see [Third-party code](#third-party-code).
 
 ### Orchestrator status in the bar
 
@@ -687,14 +639,6 @@ window will fight, and the loser retries.
   "DragModifier": "Shift",
   "SpanModifier": "Control",
   "Exclude": ["vlc", "mpv.exe", "UnityWndClass"],
-  "Claude": {
-    "Enabled": false,
-    "SessionKey": null,
-    "OrgId": null,
-    "RefreshSeconds": 180,
-    "ShowWeekly": true,
-    "ShowModel": false
-  },
   "Monitors": {
     "*": {
       "Zones": [
@@ -722,9 +666,6 @@ Zones are numbered in reading order: top-to-bottom, then left-to-right.
 - `Padding` insets every zone by that many pixels, so tiled windows don't touch.
 - `Exclude` lists processes (with or without `.exe`) or window classes to leave alone — games and
   video players are the usual candidates, since forcing them out of fullscreen is rarely wanted.
-- `Claude` configures the usage strip. `SessionKey` holds DPAPI ciphertext, not the key — paste the
-  key in Settings rather than here, since only ScweenSpit can encrypt one that this machine will
-  read back. `OrgId` is worked out from the key on first poll and cached; clear it to re-resolve.
 
 An unreadable config is copied to `config.json.bad` and **left in place** — the running settings
 keep working and Reload tells you what happened, rather than one typo silently replacing every
@@ -751,7 +692,7 @@ fitted independently, so an absurd left margin cannot void a perfectly good top 
 | `AppBar.cs` | Win32 appbar registration — reserving screen space system-wide |
 | `TaskbarWindow.cs` / `BarManager.cs` | our own dockable taskbar |
 | `WindowList.cs` | deciding which windows belong on a taskbar |
-| `ClaudeUsage.cs` / `UsageStrip.cs` | claude.ai usage: polling, and the bars it draws |
+| `UsageStrip.cs` | remote server chats and Bambu Lab printer strips in the status cluster |
 | `Secret.cs` | DPAPI, so a credential never sits in the config in plain text |
 | `Program.cs` | DPI awareness, single-instance guard, message loop |
 | `launcher/` | the native self-installing launcher (separate project) |
@@ -860,22 +801,6 @@ text in `config.json` — the page says so.
 
 Running the unpacked copy in `%LOCALAPPDATA%\ScweenSpit\bin` directly rather than the file you
 downloaded means there is nothing to replace, and the page says that too.
-
-## Third-party code
-
-The claude.ai usage strip is derived from
-[claude-usage-widget](https://github.com/niccolo-sabato/claude-usage-widget) by Niccolò Sabato, used
-under the MIT licence. What is taken from it is the protocol knowledge — which endpoints carry the
-figures, the headers they expect, how an organisation is chosen, the shape of the reply, and the
-session-cookie rotation that has to be written back — plus the colour scale the bars are drawn on.
-The code itself is ours; the original is Python/tkinter and draws its own window.
-
-The full licence text, and a point-by-point account of what was derived, is in
-[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). If the usage strip is useful to you, the upstream
-project is worth a star — and it does a good deal more than this strip does, including notifications,
-multiple accounts and a browser extension that fetches the key for you.
-
-ScweenSpit is not affiliated with, endorsed by, or sponsored by Anthropic.
 
 ## If nothing seems to happen
 

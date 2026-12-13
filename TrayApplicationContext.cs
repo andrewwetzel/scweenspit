@@ -572,9 +572,9 @@ public sealed class TrayApplicationContext : ApplicationContext
     }
 
     /// <summary>
-    /// Points the usage pollers at the current configuration. The save callback runs on the poll
-    /// thread — claude.ai rotates the session key mid-session and it has to be written back — so it
-    /// is marshalled onto this one, where every other write to the config file happens.
+    /// Points the status pollers at the current configuration. The save callback can run on a
+    /// background poll thread, so it is marshalled onto the UI thread where every other write to
+    /// the config file happens.
     /// </summary>
     private void ApplyUsageTracking()
     {
@@ -586,8 +586,6 @@ public sealed class TrayApplicationContext : ApplicationContext
                 config.Save();
         }
 
-        ClaudeUsage.Configure(config.Claude, SaveFromPoller);
-        AntigravityUsage.Configure(config.Antigravity, SaveFromPoller);
         RemoteChatUsage.Configure(config.RemoteChats, SaveFromPoller);
         BambuUsage.Configure(config.Bambu, SaveFromPoller);
         OrchestraUsage.Configure(config.Orchestra);
@@ -1091,9 +1089,7 @@ public sealed class TrayApplicationContext : ApplicationContext
             UnregisterHotKey(hotkeys.Handle, HotkeyHandBack);
 
             foregroundWatch.Dispose();
-            ClaudeUsage.Stop();      // stops the poll loops before the process winds down
-            AntigravityUsage.Stop();
-            RemoteChatUsage.Stop();
+            RemoteChatUsage.Stop();      // stops the poll loops before the process winds down
             BambuUsage.Stop();
             OrchestraUsage.NeedsArrived -= OnNeedsArrived;
             OrchestraUsage.Stop();

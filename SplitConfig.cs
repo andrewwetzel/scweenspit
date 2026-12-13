@@ -128,8 +128,8 @@ public sealed class BarSettings
     public bool ShowPreviews { get; set; } = true;
 
     /// <summary>
-    /// The machine's own load beside the Claude limits: processor, memory, and how full the system
-    /// drive is. Off by default — a taskbar is not a monitoring tool unless asked to be.
+    /// The machine's own load: processor, memory, and how full the system drive is. Off by default
+    /// — a taskbar is not a monitoring tool unless asked to be.
     /// </summary>
     public bool ShowMachine { get; set; }
 
@@ -145,27 +145,14 @@ public sealed class BarSettings
     public bool ShowStatus { get; set; } = true;
 
     /// <summary>
-    /// Show the claude.ai usage bars in the status cluster. Per-bar rather than global: on a
-    /// multi-display setup the same strip repeated on every bar is noise, not information.
-    /// Has no effect until an account is configured — see <see cref="ClaudeSettings"/>.
-    /// </summary>
-    public bool ShowUsage { get; set; }
-
-    /// <summary>
-    /// Show the Antigravity model quota bars next to the Claude ones in the status cluster.
-    /// Per-bar for the same reason <see cref="ShowUsage"/> is.
-    /// </summary>
-    public bool ShowAntigravity { get; set; }
-
-    /// <summary>
-    /// Show the Bambu Lab printer status bars next to the AI usage strips in the status cluster.
-    /// Per-bar for the same reason <see cref="ShowUsage"/> is.
+    /// Show the Bambu Lab printer status bars in the status cluster. Per-bar rather than global:
+    /// on a multi-display setup the same strip repeated on every bar is noise, not information.
     /// </summary>
     public bool ShowBambu { get; set; }
 
     /// <summary>
-    /// Show live Claude Code and Antigravity remote server chat counts and states next to the AI
-    /// usage strips in the status cluster. Per-bar for the same reason <see cref="ShowUsage"/> is.
+    /// Show live Claude Code and Antigravity remote server chat counts and states in the status
+    /// cluster. Per-bar for the same reason <see cref="ShowBambu"/> is.
     /// </summary>
     public bool ShowRemoteChats { get; set; }
 
@@ -202,8 +189,6 @@ public sealed class BarSettings
     /// </summary>
     public int? RemoteChatsWidth { get; set; }
     public int? AntigravityChatsWidth { get; set; }
-    public int? UsageWidth { get; set; }
-    public int? AntigravityWidth { get; set; }
     public int? BambuWidth { get; set; }
     public int? MachineWidth { get; set; }
     public int? OrchestraWidth { get; set; }
@@ -226,96 +211,6 @@ public sealed class BarSettings
     /// keeps windows ScweenSpit places clear of it.
     /// </summary>
     public int? Zone { get; set; }
-}
-
-/// <summary>
-/// Everything the claude.ai usage strip needs. The account this points at is read-only to us: we
-/// ask for usage figures and nothing else.
-/// </summary>
-public sealed class ClaudeSettings
-{
-    /// <summary>Master switch. Off means the poller never starts and no request is ever made.</summary>
-    public bool Enabled { get; set; }
-
-    /// <summary>
-    /// Use the OAuth credentials Claude Code keeps in ~/.claude/.credentials.json when signed in on
-    /// this machine. Claude Code renews that token itself as you use it, so unlike a browser cookie
-    /// it does not quietly expire every few weeks. When both this and <see cref="SessionKey"/> are
-    /// available, this is tried first and the session key is kept as a fallback.
-    /// </summary>
-    public bool UseClaudeCode { get; set; } = true;
-
-    /// <summary>
-    /// The claude.ai session cookie, encrypted to this Windows account by DPAPI — never the raw
-    /// key. It is a whole-account credential and this file is hand-edited and pasted into bug
-    /// reports, so it must not be legible here. See <see cref="Secret"/>.
-    /// </summary>
-    public string? SessionKey { get; set; }
-
-    /// <summary>
-    /// Optional Claude Code OAuth refresh token encrypted to this Windows account by DPAPI (from
-    /// "Sign in with Claude" or mirrored from ~/.claude/.credentials.json) so ScweenSpit can renew
-    /// expired access tokens and query remote Claude Code sessions even when the CLI is not running
-    /// locally on Windows.
-    /// </summary>
-    public string? RefreshToken { get; set; }
-
-    /// <summary>Display email for the signed-in Claude OAuth account, if known.</summary>
-    public string? AccountEmail { get; set; }
-
-    /// <summary>
-    /// Which organisation's usage to read. Resolved from the key on first poll and cached, because
-    /// working it out costs two extra requests; cleared whenever the key changes.
-    /// </summary>
-    public string? OrgId { get; set; }
-
-    /// <summary>
-    /// Seconds between polls. Three minutes matches upstream: the figures move slowly and this is
-    /// somebody else's server.
-    /// </summary>
-    public int RefreshSeconds { get; set; } = 180;
-
-    /// <summary>Show the seven-day limit under the session one.</summary>
-    public bool ShowWeekly { get; set; } = true;
-
-    /// <summary>Show the weekly per-model limit, when the account has one.</summary>
-    public bool ShowModel { get; set; }
-}
-
-/// <summary>
-/// Everything the Antigravity usage strip needs. Quota figures can be read either directly from
-/// Google's Cloud Code API after signing in (which works 24/7 even when Antigravity is closed or
-/// running on another machine), or from the local Antigravity language server process while the
-/// IDE is open on this machine.
-/// </summary>
-public sealed class AntigravitySettings
-{
-    /// <summary>Master switch. Off means we never query Google or look for the language server.</summary>
-    public bool Enabled { get; set; }
-
-    /// <summary>
-    /// The Google OAuth refresh token for Antigravity's Cloud Code API, encrypted to this Windows
-    /// account by DPAPI — never the raw token. Lets ScweenSpit read model quotas even when
-    /// Antigravity is not running locally. See <see cref="Secret"/>.
-    /// </summary>
-    public string? RefreshToken { get; set; }
-
-    /// <summary>Email address of the signed-in Google account, shown on the settings page.</summary>
-    public string? AccountEmail { get; set; }
-
-    /// <summary>
-    /// Cached Cloud AI Companion project ID resolved from `loadCodeAssist`, so regular polls only
-    /// need a single `fetchAvailableModels` request. Cleared whenever the account changes.
-    /// </summary>
-    public string? ProjectId { get; set; }
-
-    /// <summary>
-    /// Seconds between polls. One minute by default.
-    /// </summary>
-    public int RefreshSeconds { get; set; } = 60;
-
-    /// <summary>Show the seven-day Gemini (Pro &amp; Flash) limit under the five-hour session one.</summary>
-    public bool ShowWeekly { get; set; } = true;
 }
 
 /// <summary>
@@ -430,8 +325,9 @@ public sealed class RemoteServerRowConfig
 /// <summary>
 /// Everything the remote server chats monitor strip needs. Polls Claude Code Remote Control
 /// (`api.anthropic.com/v1/environment_providers` &amp; `/v1/code/sessions`) and Antigravity Remote
-/// Control (`cloudcode-pa.googleapis.com/v1internal:listInstances` &amp; `:proxyCommand`) using the
-/// credentials already configured under Claude usage and Antigravity usage.
+/// Control (`cloudcode-pa.googleapis.com/v1internal:listInstances` &amp; `:proxyCommand`) by reading
+/// local CLI tokens (read-only) from `~/.claude/.credentials.json` and
+/// `~/.gemini/antigravity-cli/antigravity-oauth-token`.
 /// </summary>
 public sealed class RemoteChatsSettings
 {
@@ -629,18 +525,6 @@ public sealed class SplitConfig
     public Dictionary<string, BarSettings> Bars { get; set; } = new();
 
     /// <summary>
-    /// The claude.ai usage strip. One account for the machine; which bars draw it is per-bar.
-    /// Named "Claude" rather than "ClaudeUsage" so it does not shadow the class of that name.
-    /// </summary>
-    public ClaudeSettings Claude { get; set; } = new();
-
-    /// <summary>
-    /// The Antigravity quota strip. Polled once for the machine; which bars draw it is per-bar.
-    /// Named "Antigravity" rather than "AntigravityUsage" for the same reason as <see cref="Claude"/>.
-    /// </summary>
-    public AntigravitySettings Antigravity { get; set; } = new();
-
-    /// <summary>
     /// The Bambu Lab printer monitor strip. Polled and streamed once for the machine; which bars
     /// draw it is per-bar.
     /// </summary>
@@ -795,8 +679,8 @@ public sealed class SplitConfig
 
             // Write then swap. Saving is now triggered by things like a spinner's auto-repeat, and
             // a half-written config is worse than a stale one.
-            // Unique per write: usage polling can rotate the session key and save from its own
-            // thread, so two saves may now be in flight at once.
+            // Unique per write: background pollers may save from their own thread, so two saves
+            // could otherwise collide on the staging path.
             var staging = $"{Path}.{Environment.CurrentManagedThreadId}.tmp";
             File.WriteAllText(staging, JsonSerializer.Serialize(this, JsonOpts));
             File.Move(staging, Path, overwrite: true);
@@ -858,17 +742,10 @@ public sealed class SplitConfig
             if (Version < 6)
             {
                 bar.RemoteChatsWidth = null;
-                bar.AntigravityWidth = null;
             }
             if (Version < 7)
             {
-                bar.UsageWidth = null;
-                bar.AntigravityWidth = null;
                 bar.BambuWidth = null;
-            }
-            if (Version < 8)
-            {
-                bar.UsageWidth = null;
             }
             if (Version < 9)
             {
@@ -876,8 +753,6 @@ public sealed class SplitConfig
             }
             bar.RemoteChatsWidth = bar.RemoteChatsWidth is > 0 and var rw ? Math.Clamp(rw, 44, 1200) : null;
             bar.AntigravityChatsWidth = bar.AntigravityChatsWidth is > 0 and var acw ? Math.Clamp(acw, 44, 1200) : null;
-            bar.UsageWidth = bar.UsageWidth is > 0 and var uw ? Math.Clamp(uw, 44, 1200) : null;
-            bar.AntigravityWidth = bar.AntigravityWidth is > 0 and var aw ? Math.Clamp(aw, 44, 1200) : null;
             bar.BambuWidth = bar.BambuWidth is > 0 and var bw ? Math.Clamp(bw, 44, 1200) : null;
             bar.MachineWidth = bar.MachineWidth is > 0 and var mw ? Math.Clamp(mw, 44, 1200) : null;
             bar.OrchestraWidth = bar.OrchestraWidth is > 0 and var ow ? Math.Clamp(ow, 44, 1200) : null;
@@ -888,15 +763,6 @@ public sealed class SplitConfig
 
         int priorVersion = Version;
         Version = CurrentVersion;
-
-        // Below half a minute this stops being a status readout and starts being a scraper.
-        Claude ??= new ClaudeSettings();
-        if (priorVersion < 8)
-            Claude.ShowModel = false;
-        Claude.RefreshSeconds = Math.Clamp(Claude.RefreshSeconds, 30, 3600);
-
-        Antigravity ??= new AntigravitySettings();
-        Antigravity.RefreshSeconds = Math.Clamp(Antigravity.RefreshSeconds, 15, 3600);
 
         Bambu ??= new BambuSettings();
         Bambu.RefreshSeconds = Math.Clamp(Bambu.RefreshSeconds, 15, 3600);
@@ -1033,8 +899,6 @@ public sealed class SplitConfig
         Exclude = o.Exclude;
         Monitors = o.Monitors;
         Bars = o.Bars;
-        Claude = o.Claude;
-        Antigravity = o.Antigravity;
         Bambu = o.Bambu;
         RemoteChats = o.RemoteChats;
         Orchestra = o.Orchestra;
@@ -1065,8 +929,6 @@ public sealed class SplitConfig
         bool changed = false;
 
         static int TrackerCount(BarSettings b) =>
-            (b.ShowUsage ? 1 : 0) +
-            (b.ShowAntigravity ? 1 : 0) +
             (b.ShowRemoteChats ? 1 : 0) +
             (b.ShowBambu ? 1 : 0) +
             (b.ShowMachine ? 1 : 0);
@@ -1119,16 +981,6 @@ public sealed class SplitConfig
                     .ThenByDescending(b => b.Pinned.Count)
                     .First();
 
-                if (unattachedBars.Any(b => b.ShowUsage) && !attachedBars.Any(b => b.ShowUsage))
-                {
-                    foreach (var b in attachedBars) b.ShowUsage = true;
-                    changed = true;
-                }
-                if (unattachedBars.Any(b => b.ShowAntigravity) && !attachedBars.Any(b => b.ShowAntigravity))
-                {
-                    foreach (var b in attachedBars) b.ShowAntigravity = true;
-                    changed = true;
-                }
                 if (unattachedBars.Any(b => b.ShowRemoteChats) && !attachedBars.Any(b => b.ShowRemoteChats))
                 {
                     foreach (var b in attachedBars) b.ShowRemoteChats = true;
@@ -1157,8 +1009,7 @@ public sealed class SplitConfig
                         activeBar.TrackerMaxRows = richestUnattached.TrackerMaxRows;
                     }
                     activeBar.RemoteChatsWidth ??= richestUnattached.RemoteChatsWidth;
-                    activeBar.UsageWidth ??= richestUnattached.UsageWidth;
-                    activeBar.AntigravityWidth ??= richestUnattached.AntigravityWidth;
+                    activeBar.AntigravityChatsWidth ??= richestUnattached.AntigravityChatsWidth;
                     activeBar.BambuWidth ??= richestUnattached.BambuWidth;
                     activeBar.MachineWidth ??= richestUnattached.MachineWidth;
 
@@ -1207,31 +1058,6 @@ public sealed class SplitConfig
 
         if (activeBars.Count > 0)
         {
-            if (Claude.Enabled && !activeBars.Any(b => b.ShowUsage))
-            {
-                foreach (var b in activeBars) b.ShowUsage = true;
-                changed = true;
-            }
-            else if (!Claude.Enabled && activeBars.Any(b => b.ShowUsage) &&
-                     (!string.IsNullOrWhiteSpace(Claude.SessionKey)
-                      || !string.IsNullOrWhiteSpace(Claude.RefreshToken)
-                      || ClaudeUsage.HasClaudeCodeCredentials()))
-            {
-                Claude.Enabled = true;
-                changed = true;
-            }
-
-            if (Antigravity.Enabled && !activeBars.Any(b => b.ShowAntigravity))
-            {
-                foreach (var b in activeBars) b.ShowAntigravity = true;
-                changed = true;
-            }
-            else if (!Antigravity.Enabled && activeBars.Any(b => b.ShowAntigravity))
-            {
-                Antigravity.Enabled = true;
-                changed = true;
-            }
-
             if (RemoteChats.Enabled && !activeBars.Any(b => b.ShowRemoteChats))
             {
                 foreach (var b in activeBars) b.ShowRemoteChats = true;

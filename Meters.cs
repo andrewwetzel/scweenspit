@@ -15,17 +15,15 @@ internal readonly record struct Meter(string Label, int Percent, string Detail,
 /// <summary>
 /// A stack of thin labelled bars inside the status cluster.
 ///
-/// Shared by the Claude limits, the Antigravity limits, the Bambu Lab printer strip, and the
-/// machine's own load so their row heights, typography and track geometry stay aligned.
+/// Shared by the Bambu Lab printer strip and the machine's own load so their row heights,
+/// typography and track geometry stay aligned.
 ///
-/// The palette thresholds step at 50% (amber) and 85% (red) as in claude-usage-widget by Niccolò
-/// Sabato (MIT — see THIRD-PARTY-NOTICES.md), while allowing each service strip to use its own
-/// normal (&lt;50%) accent colour, optional header row, and right-hand reset/status column.
+/// The palette thresholds step at 50% (amber) and 85% (red), while allowing each strip to use its
+/// own normal (&lt;50%) accent colour, optional header row, and right-hand status column.
 /// </summary>
 internal static class MeterStrip
 {
-    public static readonly Color Low = Color.FromArgb(0x2A, 0x78, 0xD6);        // blue   — Claude / machine (<50%)
-    public static readonly Color VioletLow = Color.FromArgb(0x9D, 0x65, 0xFF);  // violet — Antigravity (<50%)
+    public static readonly Color Low = Color.FromArgb(0x2A, 0x78, 0xD6);        // blue   — machine (<50%)
     public static readonly Color BambuLow = Color.FromArgb(0x24, 0xB8, 0x58);   // green  — Bambu printing
     public static readonly Color BambuDone = Color.FromArgb(0x2E, 0xA8, 0x8A);  // teal   — Bambu finished
     public static readonly Color Mid = Color.FromArgb(0xFA, 0xB2, 0x19);        // amber  — over half / paused
@@ -57,7 +55,7 @@ internal static class MeterStrip
         return cols * colW - (cols - 1) * 8;
     }
 
-    /// <summary>Room a usage strip with a reset-countdown column or paired 5h/7d bars needs along the bar.</summary>
+    /// <summary>Room a labelled meter strip with a right-hand status column needs along the bar.</summary>
     public static int UsageExtent(bool vertical, int itemCount = 2, int maxRowsPerColumn = 3,
                                   int barBreadth = 50, int scalePercent = 100)
     {
@@ -67,33 +65,6 @@ internal static class MeterStrip
         double uScale = Math.Clamp(scalePercent, 80, 300) / 100.0;
         int colW = (int)Math.Round(256 * hScale * uScale);
         return cols * colW - (cols - 1) * 8;
-    }
-
-    /// <summary>
-    /// Computes the header row rectangle and scale for a horizontal strip with <paramref name="meterCount"/>
-    /// rows, or null if the strip is vertical or too short for a header row.
-    /// </summary>
-    public static Rectangle? GetHeaderRow(Rectangle area, int meterCount, int maxRowsPerColumn, out float scale)
-    {
-        scale = 1f;
-        if (meterCount <= 0 || area.Height > area.Width) return null;
-
-        int maxRows = Math.Clamp(maxRowsPerColumn, 1, 8);
-        int cols = ColumnsFor(false, meterCount, maxRows);
-        int meterRowsPerCol = (int)Math.Ceiling(meterCount / (double)cols);
-        bool showHeader = (meterRowsPerCol + 1 <= maxRows) && (area.Height - 2) / (meterRowsPerCol + 1) >= 11;
-        if (!showHeader) return null;
-
-        int totalRows = meterRowsPerCol + 1;
-        int minRowH = totalRows >= 4 ? 8 : 10;
-        int maxRowH = 38;
-        int vPad = totalRows >= 5 ? 2 : (area.Height >= 56 ? 6 : 4);
-        int availH = Math.Max(totalRows * minRowH, area.Height - vPad);
-        int rowHeight = Math.Clamp(availH / totalRows, minRowH, maxRowH);
-        int top = area.Y + Math.Max(1, (area.Height - totalRows * rowHeight) / 2);
-        scale = Math.Clamp(rowHeight / 13.0f, 0.72f, 2.0f);
-        int outerPad = area.Width < 96 ? 3 : Math.Clamp((int)Math.Round(5 * scale), 4, 10);
-        return new Rectangle(area.X + outerPad, top, Math.Max(16, area.Width - outerPad * 2), rowHeight);
     }
 
     /// <summary>Room the Bambu printer strip needs along the bar for <paramref name="printerCount"/> printers.</summary>
@@ -116,8 +87,7 @@ internal static class MeterStrip
     public static void Paint(Graphics g, Rectangle area, IReadOnlyList<Meter> meters,
                              Color? lowColour = null, string? headerTitle = null,
                              string? headerTag = null, Color? headerColour = null,
-                             bool sparkleGlyph = false, int maxRowsPerColumn = 3,
-                             Action<Graphics, Rectangle, float>? paintHeaderRight = null)
+                             bool sparkleGlyph = false, int maxRowsPerColumn = 3)
     {
         if (meters.Count == 0) return;
 
@@ -128,9 +98,9 @@ internal static class MeterStrip
         int cols = vertical ? 1 : ColumnsFor(false, meters.Count, maxRows);
         int meterRowsPerCol = (int)Math.Ceiling(meters.Count / (double)cols);
 
-        // Include the header row when it fits inside maxRows (e.g. Antigravity's 2 limits + 1 header
-        // = 3 rows, or 4 rows across 2 columns = 2 rows/col + 1 header = 3 rows) and each row gets
-        // enough vertical height to stay crisp.
+        // Include the header row when it fits inside maxRows (e.g. 2 rows + 1 header = 3 rows, or
+        // 4 rows across 2 columns = 2 rows/col + 1 header = 3 rows) and each row gets enough
+        // vertical height to stay crisp.
         bool showHeader = !vertical && !string.IsNullOrEmpty(headerTitle)
                           && (meterRowsPerCol + 1 <= maxRows)
                           && (area.Height - 2) / (meterRowsPerCol + 1) >= 11;
@@ -169,7 +139,7 @@ internal static class MeterStrip
         {
             var hdrRow = new Rectangle(area.X + outerPad, top, Math.Max(16, area.Width - outerPad * 2), rowHeight);
             PaintHeaderRow(g, hdrRow, headerTitle!, headerTag, headerColour ?? Theme.Accent,
-                           sparkleGlyph, boldNameFont, nameFont, muted, scale, paintHeaderRight);
+                           sparkleGlyph, boldNameFont, nameFont, muted, scale);
             meterStartRow = 1;
         }
 
@@ -531,8 +501,7 @@ internal static class MeterStrip
 
     private static void PaintHeaderRow(Graphics g, Rectangle row, string title, string? tag,
                                        Color titleColour, bool sparkleGlyph,
-                                       Font titleFont, Font tagFont, Brush tagBrush, float scale,
-                                       Action<Graphics, Rectangle, float>? paintHeaderRight = null)
+                                       Font titleFont, Font tagFont, Brush tagBrush, float scale)
     {
         var previous = g.SmoothingMode;
         g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -582,27 +551,6 @@ internal static class MeterStrip
 
         int availTextW = Math.Max(8, row.Right - textX);
         float titleW = g.MeasureString(title, titleFont).Width;
-
-        if (paintHeaderRight is not null)
-        {
-            using var leftCustom = new StringFormat
-            {
-                Alignment = StringAlignment.Near,
-                LineAlignment = StringAlignment.Center,
-                Trimming = StringTrimming.EllipsisCharacter,
-                FormatFlags = StringFormatFlags.NoWrap,
-            };
-            int titleWInt = Math.Min(availTextW, (int)Math.Ceiling(titleW) + 2);
-            g.DrawString(title, titleFont, titleBrush,
-                         new Rectangle(textX, row.Y, titleWInt, row.Height), leftCustom);
-
-            int rightX = textX + titleWInt + (int)Math.Round(3 * scale);
-            if (row.Right - rightX >= 14)
-            {
-                paintHeaderRight(g, new Rectangle(rightX, row.Y, row.Right - rightX, row.Height), scale);
-            }
-            return;
-        }
 
         float tagW = !string.IsNullOrEmpty(tag) ? g.MeasureString(tag, tagFont).Width : 0f;
         bool drawTag = !string.IsNullOrEmpty(tag) && availTextW >= titleW + tagW + 4f;
