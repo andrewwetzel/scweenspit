@@ -191,8 +191,8 @@ public sealed class BarSettings
 
     /// <summary>
     /// Maximum meter rows stacked vertically in a single column on a horizontal bar before wrapping
-    /// into side-by-side columns (1–6). Default 3 keeps 5 Bambu printers or multiple remote servers
-    /// in 2 columns of 3 rows instead of cramping 5+ tiny rows into one column.
+    /// into side-by-side columns (1–6). Default 3 keeps multiple Bambu printers or remote servers
+    /// in compact columns rather than cramping many tiny rows into one column.
     /// </summary>
     public int TrackerMaxRows { get; set; } = 3;
 
@@ -320,7 +320,7 @@ public sealed class AntigravitySettings
 
 /// <summary>
 /// One Bambu Lab printer bound to the user's cloud account, kept in the display order the user
-/// chooses in Settings (e.g. matching a physical row of printers in a closet).
+/// chooses in Settings.
 /// </summary>
 public sealed class BambuPrinterConfig
 {
@@ -381,21 +381,21 @@ public sealed class BambuSettings
 }
 
 /// <summary>
-/// One server × service row (e.g. "lp-server-vm · Claude" or "hx525 · Antigravity") in the
+/// One server × service row (e.g. "my-server · Claude" or "dev-box · Antigravity") in the
 /// remote server chats taskbar strip, kept in the display order the user chooses in Settings.
 /// </summary>
 public sealed class RemoteServerRowConfig
 {
-    /// <summary>Stable key (`"{server}:{service}"`, e.g. `"lp-server-vm:Claude"`).</summary>
+    /// <summary>Stable key (`"{server}:{service}"`, e.g. `"my-server:Claude"`).</summary>
     public string Id { get; set; } = "";
 
-    /// <summary>Normalized server name (e.g. `"lp-server-vm"`, `"hx525"`).</summary>
+    /// <summary>Normalized server name (e.g. `"my-server"`, `"dev-box"`).</summary>
     public string Server { get; set; } = "";
 
     /// <summary>`"Claude"` or `"Antigravity"`.</summary>
     public string Service { get; set; } = "";
 
-    /// <summary>Optional short label override for the taskbar strip (e.g. `"lp·Cl"`, `"hx525·AG"`).</summary>
+    /// <summary>Optional short label override for the taskbar strip (e.g. `"srv·Cl"`, `"dev·AG"`).</summary>
     public string? Label { get; set; }
 
     /// <summary>Whether to draw this row in the taskbar strip.</summary>
@@ -455,19 +455,16 @@ public sealed class RemoteChatsSettings
 }
 
 /// <summary>
-/// The orchestrator strip: read-only `orchestra.json` feeds published by an orchestrator on the
-/// tailnet. On by default because it costs nothing until a feed answers — a machine that cannot
-/// reach one asks every half minute and draws nothing.
+/// The orchestrator strip: read-only `orchestra.json` feeds published by an orchestrator on a
+/// local network or private VPN. Off by default with no feeds configured.
 /// </summary>
 public sealed class OrchestraSettings
 {
-    public const string DefaultFeed = "http://100.126.10.4:8787/orchestra.json";
-
     /// <summary>Master switch. Off means no feed is ever asked.</summary>
-    public bool Enabled { get; set; } = true;
+    public bool Enabled { get; set; }
 
     /// <summary>Feed URLs, one per orchestrator, in the order they appear on the bar.</summary>
-    public List<string> Feeds { get; set; } = new() { DefaultFeed };
+    public List<string> Feeds { get; set; } = new();
 
     /// <summary>Seconds between polls of a feed that is answering.</summary>
     public int RefreshSeconds { get; set; } = 5;

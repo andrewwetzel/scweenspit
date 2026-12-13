@@ -1614,7 +1614,7 @@ public sealed class SettingsForm : Form
         page.Controls.Add(Theme.Caption(
             "Connects to Bambu Cloud (api.bambulab.com + MQTT over TLS) to discover your bound " +
             "printers and stream live progress, remaining time, and error/finish states in real time. " +
-            "Reorder your printers below so the lines on the bar match their order in your closet."));
+            "Reorder your printers below to set their display order on the bar."));
 
         var on = Theme.Toggle("Track Bambu Lab printers", bambu.Enabled);
         on.CheckedChanged += (_, _) =>
@@ -1814,14 +1814,14 @@ public sealed class SettingsForm : Form
         // ---- Printer order & custom short labels ---------------------------
         page.Controls.Add(new Label
         {
-            Text = "Closet printer order & bar labels (top to bottom)",
+            Text = "Printer order & bar labels (top to bottom)",
             AutoSize = true, Font = Theme.Face(11f, FontStyle.Bold),
             ForeColor = Theme.Text, Margin = new Padding(0, 8, 0, 2),
         });
 
         page.Controls.Add(Theme.Caption(
-            "Use ↑ and ↓ to match the physical row in your closet. Each enabled printer gets one " +
-            "horizontal line on the taskbar. Keep the short label brief (2–6 characters, e.g. P1–P5) " +
+            "Use ↑ and ↓ to set the display order of your printers. Each enabled printer gets one " +
+            "horizontal line on the taskbar. Keep the short label brief (2–6 characters, e.g. P1S, A1) " +
             "so the progress bar and time remaining have plenty of room."));
 
         if (bambu.Printers.Count == 0)
@@ -1830,7 +1830,7 @@ public sealed class SettingsForm : Form
             {
                 Text = signedIn
                     ? "No bound printers loaded yet — click 'Check now' below to sync from Bambu Cloud."
-                    : "Sign in above to load your 5 printers and arrange their order.",
+                    : "Sign in above to load your printers and arrange their order.",
                 AutoSize = true, ForeColor = Theme.Muted, Font = Theme.Face(9f),
                 Margin = new Padding(0, 2, 0, 10),
             });
@@ -2116,7 +2116,7 @@ public sealed class SettingsForm : Form
         page.Controls.Add(Theme.Caption(
             "Use ↑ and ↓ to order rows on the taskbar strip. Uncheck any server × service pair you don't " +
             "want displayed (for example if a server only runs Antigravity or only runs Claude). Keep " +
-            "short labels brief (e.g. lp·Cl, lp·AG, hx525·AG) so status badges stay compact."));
+            "short labels brief (e.g. srv·Cl, srv·AG, dev·AG) so status badges stay compact."));
 
         if (remote.Rows.Count == 0)
         {
@@ -2430,9 +2430,9 @@ public sealed class SettingsForm : Form
         };
         buttons.Controls.Add(apply);
 
-        var reset = Theme.Action("Use the default feed");
+        var reset = Theme.Action("Clear feeds");
         reset.AutoSize = true;
-        reset.Click += (_, _) => feeds.Text = OrchestraSettings.DefaultFeed;
+        reset.Click += (_, _) => feeds.Text = "";
         buttons.Controls.Add(reset);
 
         var check = Theme.Action("Check now");

@@ -1754,7 +1754,7 @@ internal static class UsageStrip
         }
     }
 
-    /// <summary>Full tooltip breakdown for all enabled Bambu Lab printers in closet order.</summary>
+    /// <summary>Full tooltip breakdown for all enabled Bambu Lab printers in configured display order.</summary>
     public static string BambuTip(BambuReading? reading)
     {
         if (!BambuUsage.Enabled)

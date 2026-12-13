@@ -26,7 +26,7 @@ public enum BambuSignInStep
     Failed,
 }
 
-/// <summary>Live status of one Bambu Lab printer in the user's configured closet order.</summary>
+/// <summary>Live status of one Bambu Lab printer in the user's configured display order.</summary>
 public sealed record BambuPrinterReading(
     string Id,
     string Label,
@@ -990,7 +990,7 @@ public static class BambuUsage
 
     /// <summary>
     /// Queries `/v1/iot-service/api/user/bind` to discover bound printers and sync their online
-    /// status, preserving the user's custom closet order in <see cref="BambuSettings.Printers"/>.
+    /// status, preserving the user's custom display order in <see cref="BambuSettings.Printers"/>.
     /// </summary>
     public static async Task<(bool Ok, int Count, string? Error)> SyncBoundDevicesAsync(CancellationToken ct)
     {

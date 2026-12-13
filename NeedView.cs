@@ -257,7 +257,7 @@ internal sealed class NeedView : FlowLayoutPanel
         }
         if (NeedActions.Url(need) is not null)
         {
-            string label = native ? "Open in console" : approval ? "Approve in console →" : "Open page →";
+            string label = native ? "Open page" : approval ? "Approve →" : "Open page →";
             bool primary = !done && !native && (approval || (need.Command is null && need.Question is null));
             var open = MakeButton(label, primary, approval ? S(176) : S(124));
             open.Click += (_, _) => NeedActions.OpenLatest(Item);

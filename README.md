@@ -582,30 +582,22 @@ Niccolò Sabato, under the MIT licence — see [Third-party code](#third-party-c
 
 ### Orchestrator status in the bar
 
-An orchestrator that runs child sessions on a server can publish a tiny read-only feed, and the bar
-shows it as **one chunk per repo it is working in: the first letters of the repo, how long it has
-been at it there, and how many children of each kind** — `◆ mono 3:12:05  ● 3  ● 1`. The counts
-carry no names; each is drawn in its service's colour, Claude's blue and Antigravity's violet, the
-same as the usage strips beside it. A feed that does not say which repos its runs are in gets one
-chunk for the whole orchestrator, titled `Orch` (or the server's short name when there are several
-feeds). The timer ticks on the bar's own clock between polls. A child kind with something waiting
-on you gets an amber ring, and the strip pulses the same way the remote chat strip does when that
-count goes from none to some. Hovering lists every run with its repo, base branch and per-kind
-breakdown; clicking opens **Settings ▸ Orchestrator**.
+An automation orchestrator can publish a read-only `orchestra.json` HTTP feed on your local network
+or private VPN, and the bar draws **one chunk per active repo** — a four-letter repo tag, optional
+elapsed time, and live child counts by tool (`◆ exam 3:12:05  ● 3  ● 1`). Waiting items surface as
+compact cards above the taskbar by the clock (with optional Windows notifications, choice replies,
+and Windows Hello passkey approvals), and hovering the strip lists every active run.
 
-Feeds are listed under **Orchestrator**, one URL per line; the default is
-`http://100.126.10.4:8787/orchestra.json` (lp-server-vm on the tailnet). Nothing is drawn until a
-feed has answered, so a machine that cannot reach the tailnet shows nothing — a silent feed is
-asked every 30 seconds, an answering one every 5. A feed that stops answering keeps its last
-figures, dimmed, after 30 seconds. Which bars show it is per-display under **Taskbar**; until you
-choose, only the primary display's bar does.
+The feature is **off by default** with no feed URLs configured. Turn it on and add one or more
+feed URLs under **Settings ▸ Orchestrator** (e.g. `http://192.0.2.10:8787/orchestra.json`), then
+choose which display bars show it under **Settings ▸ Taskbar**.
 
-The feed is `GET` → `application/json`:
+Minimal feed shape (`GET` → `application/json`):
 
 ```json
 {
   "schema": 1,
-  "server": "lp-server-vm",
+  "server": "server-a",
   "generated_at": "2026-10-26T10:30:00Z",
   "active": true,
   "orchestrator": { "started_at": "2026-10-26T00:51:23Z" },
@@ -613,108 +605,16 @@ The feed is `GET` → `application/json`:
     "claude": { "running": 2, "waiting": 1, "idle": 0 },
     "agy":    { "running": 1, "waiting": 0, "idle": 0 }
   },
-  "caps": { "claude": 5, "agy": 3, "all": 4 },
   "runs": [
-    { "run": "split3", "repo": "monopoly", "base": "release/v3.0.0", "started_at": "2026-10-26T00:51:23Z",
-      "children": { "claude": { "running": 2, "waiting": 0, "idle": 1 }, "agy": { "running": 1, "waiting": 0, "idle": 0 } } }
-  ]
+    { "run": "run-1", "repo": "example-repo", "base": "release/v1.0", "started_at": "2026-10-26T00:51:23Z",
+      "children": { "claude": { "running": 2, "waiting": 0, "idle": 1 } } }
+  ],
+  "needs": []
 }
 ```
 
-- `active: false` (no unfinished run) hides the strip. What `needs` lists is on cards of its own. `orchestrator.started_at` may be null
-  then; when it is missing on an active feed, the earliest run's start is used.
-- The elapsed time is `generated_at − started_at` on the server's clock plus the time since the
-  answer arrived on ours, so the two machines' clocks need not agree.
-- Each run's `repo` decides its chunk (`owner/name.git` reads as `name`, cut to four letters); runs
-  in the same repo are added together, timed from the earliest of them.
-- `children` keys are open-ended. `claude`, `agy` and `agy-ide` are drawn first, in that order,
-  with their own colours; any other key is drawn after them in a neutral one, and named in the
-  tooltip.
-- Unknown fields are ignored and missing counts are zero: changes within schema 1 must be additive.
-  A feed reporting any other `schema` is refused rather than misread.
-
-#### When the orchestrator needs you
-
-Some things the orchestrator cannot do for itself: a passkey approval in the Release Console, an MR
-to merge by hand, signing in again, a manual step, a question waiting in its own Claude session. The
-feed lists them under `needs`, and ScweenSpit makes sure you see them:
-
-- **A card per need**, floating above the taskbar by the clock, dealt with right there — no window
-  to open. Each card says, top to bottom: what kind it is, whether it is blocking, and how long it has
-  waited; the title, large; `repo/run`; a highlighted line saying in plain words what is wanted of
-  you ("Approve it in the Release Console", "Run the command below, then press Mark done", "Pick an
-  answer"); the command to copy, or the answers to pick from; and the buttons that do it — the one
-  that does what is wanted coloured, then **Mark done**. **Details ▾** opens the full detail inside
-  the card. Cards are edged in amber, or red when blocking, and glow for a moment when they arrive.
-  The first sits by the clock and each newer one lines up on its left; past about two-thirds of the
-  screen's width a row starts above, and past half its height the rest fold into a `+N` card that
-  opens the list. Clicking the taskbar button raises the cards and makes them glow.
-- **One click to the page.** With the cards switched off (Taskbar only), exactly one need
-  outstanding and a page to open for it, clicking the taskbar button goes straight there — for an approval, that request's
-  own page in the Release Console, `https://deploy.lionpower.app/#approval/<id>`. The next click
-  opens the list instead. A notification about a single approval opens its page too. The URL is
-  read from the latest poll at the moment of the click, never from when the row was drawn: an
-  approval's link becomes the request's deep link a moment after it is first listed.
-- **The list** has one row per need, blocking ones first: what kind it is, the title, `repo/run` and
-  how long it has been waiting, then **Open** (the page it names) — **Approve →** for an approval,
-  whose whole row opens the page too — **Copy** (the command it names) and **Done**. Done tells the orchestrator, which checks the work and closes it; until then the row says
-  *Done, waiting for the orchestrator to confirm*.
-- **A taskbar button** too, where the screen has room: badged with the count, flashing when something
-  new arrives, opening the list when clicked. On a laptop-sized screen — a work area under 1600×900
-  at 100 % scale — or where the Windows taskbar is hidden, auto-hiding or compact, the cards are left
-  to do it alone. Re-decided whenever the displays, their scale or the settings change. **Settings ▸
-  Orchestrator ▸ Show what needs you** can choose Cards, Taskbar or Off instead.
-- **A preview.** **Settings ▸ Orchestrator ▸ Preview** shows a made-up blocking approval and a
-  made-up question with choices for two minutes, through the cards, the taskbar button and the
-  notification, so you can see it all without the
-  orchestrator needing anything. Done on it is sent nowhere. The same page lists what ScweenSpit
-  believes is waiting and which indicator it chose, and why.
-- **A notification** for each new need, once — by id, not by poll — warning-styled when it is
-  blocking. Clicking it opens the list. Off under the same settings page.
-
-```json
-"needs": [
-  { "id": "1a2b3c4d", "kind": "approve", "title": "Approve merging MR !520 into release/v3.0.0",
-    "detail": "merge-mr request in the Release Console", "url": "https://deploy.lionpower.app",
-    "command": null, "repo": "monopoly", "run": "kick26", "task": null,
-    "created_at": "2026-10-26T13:50:00Z", "blocking": true, "done_at": null }
-]
-```
-
-- `kind` is `approve`, `merge`, `login`, `manual` or `answer`; any other is shown as the feed spells
-  it. `url` and `command` are optional, and only an http(s) `url` gets an Open button.
-- `done_at` set means Done was pressed; the need stays listed until the orchestrator closes it.
-- Done is `POST needs/<id>/done` beside the feed (`http://100.126.10.4:8787/needs/<id>/done` for
-  the default one), empty body: 204 on success, 404 for an id the orchestrator no longer has.
-- A feed with no `needs` key has nothing waiting.
-
-**Answering in the list.** A need with `choices` is a question answered right there: each choice is a
-button (or a tick box with `"multi": true`), and `"allow_text": true` adds a box to type an answer
-into. Choices are `{"id", "label", "description"}` objects, or bare strings that are their own id.
-The answer is `POST needs/<id>/answer` with `{"choices": ["<id>", …], "text": "…" | null}`; 2xx means
-taken, and the need shows as done until the orchestrator closes it.
-
-**Approving with a passkey, no browser.** An `approve` need with `"approve_api": true` gets
-**Approve with passkey**, signed by Windows itself — the Windows Hello prompt (PIN, fingerprint,
-face, security key, or phone by QR) appears over the list. The console page stays a click away as
-**Open in console**, and approving there works exactly as before.
-
-1. `POST needs/<id>/approve/options` (body `{}`) answers
-   `{"session": "…", "origin": "https://deploy.lionpower.app", "publicKey": {"challenge": "<b64url>",
-   "rpId": "deploy.lionpower.app", "allowCredentials": [{"id": "<b64url>", "type": "public-key"}],
-   "userVerification": "required", "timeout": 120000}}` — the console's own request options for
-   that approval, plus the origin its verifier expects and whatever it needs to find the challenge
-   again.
-2. ScweenSpit has Windows sign it, as from `origin`, and sends `POST needs/<id>/approve` with
-   `{"session": "…", "credential": {"id", "rawId", "type": "public-key", "response": {"clientDataJSON",
-   "authenticatorData", "signature", "userHandle"}, "clientExtensionResults": {}}}` — the same JSON a
-   browser's `navigator.credentials.get()` produces, so the console's existing verification takes it
-   as it is. 2xx is approved; anything else may say why as `{"error": "…"}`, shown on the row.
-
-Both are on the orchestrator's tailnet server, beside the feed, so ScweenSpit never has to get
-through Cloudflare Access; the server passes them on to the Release Console. Windows offers the
-passkeys it knows — Windows Hello, security keys, phones — not ones kept only in a browser's
-password manager.
+See [docs/integrations/orchestra-feed.md](docs/integrations/orchestra-feed.md) for the full schema,
+needs-card behaviour, interactive answers, and WebAuthn passkey approval endpoints.
 
 ### Why "fill over the taskbar" sometimes does nothing
 

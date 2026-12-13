@@ -447,7 +447,7 @@ internal static class NeedActions
             case "approve":
                 return need.ApproveApi
                     ? "Approve it with your passkey, right here."
-                    : page ? "Approve it in the Release Console. The button opens the request." : "Approve it in the Release Console.";
+                    : page ? "Approve the request. The button opens the approval page." : "Approve the request.";
             case "merge":
                 return page ? "Merge it by hand. The button opens it; press Mark done after." : "Merge it by hand, then press Mark done.";
             case "login":

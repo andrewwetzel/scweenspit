@@ -60,7 +60,7 @@ public sealed record RemoteChatsReading(
 /// Polls live remote server chat status for both Claude Code Remote Control
 /// (`api.anthropic.com/v1/environment_providers` &amp; `/v1/code/sessions`) and Antigravity Remote
 /// Control (`cloudcode-pa.googleapis.com/v1internal:listInstances` &amp; `:proxyCommand`), grouping
-/// chats by server (e.g. `lp-server-vm` vs `hx525`) and service (`Claude` vs `Antigravity`).
+/// chats by server (e.g. `server-a` vs `server-b`) and service (`Claude` vs `Antigravity`).
 /// </summary>
 public static class RemoteChatUsage
 {
@@ -1150,7 +1150,7 @@ public static class RemoteChatUsage
                 // Index by git repository slug ("owner/repo") and short folder name ("repo") so
                 // CLI sessions started with `remote-control-auto` (which omit `environment_id` in
                 // `/v1/code/sessions` but carry `config.sources` / `current_branches`) still map
-                // back to their server (`hx525`, `lp-server-vm`, etc.) rather than "remote".
+                // back to their server (`server-a`, `server-b`, etc.) rather than "remote".
                 var slug = NormalizeGitRepoSlug(gitRepoUrl);
                 if (!string.IsNullOrWhiteSpace(slug))
                 {

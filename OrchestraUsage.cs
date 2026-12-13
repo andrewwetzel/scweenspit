@@ -38,7 +38,7 @@ public sealed record OrchestraNeed(
     NeedQuestion? Question = null,
     bool ApproveApi = false)
 {
-    /// <summary>"monopoly/kick26", or whichever half the feed gave, or nothing.</summary>
+    /// <summary>"example-repo/run-1", or whichever half the feed gave, or nothing.</summary>
     public string Where => (Repo, Run) switch
     {
         ({ Length: > 0 } repo, { Length: > 0 } run) => $"{repo}/{run}",
@@ -163,12 +163,12 @@ public sealed record OrchestraReading(IReadOnlyList<OrchestraFeed> Feeds)
 }
 
 /// <summary>
-/// Polls the read-only `orchestra.json` feeds an orchestrator publishes on the tailnet: when it
-/// started, and how many child sessions of each kind it is running. Nothing to sign in to and
-/// nothing written back — the feed is one GET that the server computes per request.
+/// Polls read-only `orchestra.json` feeds published by an orchestrator on your local network or
+/// private VPN: when it started, and how many child sessions of each kind it is running. Nothing
+/// to sign in to and nothing written back — the feed is one GET that the server computes per request.
 ///
 /// A feed that has never answered is asked rarely and drawn not at all, so a machine that cannot
-/// reach the tailnet sees nothing and costs nothing.
+/// reach the feed sees nothing and costs nothing.
 /// </summary>
 public static class OrchestraUsage
 {
@@ -181,7 +181,7 @@ public static class OrchestraUsage
     private static readonly HttpClient http = new(new HttpClientHandler
     {
         UseCookies = false,
-        UseProxy = false,   // tailnet addresses are direct peers; a system proxy cannot reach them
+        UseProxy = false,   // local/VPN peer addresses are direct; a system proxy cannot reach them
         AutomaticDecompression = DecompressionMethods.All,
     })
     { Timeout = TimeSpan.FromSeconds(4) };
@@ -298,7 +298,7 @@ public static class OrchestraUsage
 
     private static bool listening;
 
-    // The tailnet coming up is a network change, and that is exactly when a silent feed is worth asking.
+    // A private network or VPN coming up is a network change, and that is when a silent feed is worth asking.
     private static void ListenEvents()
     {
         if (listening) return;
@@ -657,16 +657,16 @@ public static class OrchestraUsage
             long tick = Environment.TickCount64;
             var now = DateTimeOffset.UtcNow;
             var need = new OrchestraNeed(
-                $"preview-{tick:x}", "approve", "Preview: approve merging MR !520 into release/v3.0.0",
+                $"preview-{tick:x}", "approve", "Preview: approve merging PR #42 into release/v1.0",
                 "A made-up need, to show what one looks like. Nothing happens when you press Done.",
-                "https://deploy.lionpower.app/#approvals", null, "monopoly", "preview", null,
+                "https://example.com/approvals", null, "example-repo", "preview", null,
                 now.AddMinutes(-2), Blocking: true, DoneAt: null);
             var question = new OrchestraNeed(
-                $"preview-q-{tick:x}", "answer", "Preview: which base should kick26 merge into?",
+                $"preview-q-{tick:x}", "answer", "Preview: which base should feature-1 merge into?",
                 "A made-up question. Pick an answer here; nothing is sent.",
-                null, null, "monopoly", "preview", null, now.AddMinutes(-1), Blocking: false, DoneAt: null,
+                null, null, "example-repo", "preview", null, now.AddMinutes(-1), Blocking: false, DoneAt: null,
                 Question: new NeedQuestion([
-                    new NeedChoice("release", "release/v3.0.0", "The release branch, as planned"),
+                    new NeedChoice("release", "release/v1.0", "The release branch, as planned"),
                     new NeedChoice("main", "main", "Hold it back from the release"),
                 ], Multi: false, AllowText: true));
             markedDone.RemoveWhere(k => k.StartsWith(PreviewFeedUrl + "\n", StringComparison.Ordinal));
@@ -1022,7 +1022,7 @@ public static class OrchestraUsage
         return chunks;
     }
 
-    /// <summary>"owner/monopoly.git" → "monopoly".</summary>
+    /// <summary>"owner/example-repo.git" → "example-repo".</summary>
     private static string RepoName(string repo)
     {
         var name = repo.Trim().TrimEnd('/', '\\');
@@ -1032,7 +1032,7 @@ public static class OrchestraUsage
         return name.Length > 0 ? name : repo.Trim();
     }
 
-    /// <summary>The first few letters of a repo's name: enough to tell "mono" from "scwe" at a glance.</summary>
+    /// <summary>The first few letters of a repo's name: enough to tell "docs" from "core" at a glance.</summary>
     public static string RepoShort(string repo)
     {
         var name = RepoName(repo);
